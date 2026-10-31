@@ -55,13 +55,16 @@ class CardSearchServiceTest {
     }
 
     @Test void codeSearchRetainsSurgeAndPromoCollectorsAndSelectedFinish() throws Exception {
-        var search=new CardSearchService(new Catalog(card("Surge","40K","129★"),card("Normal","40K","129"),
+        var search=new CardSearchService(new Catalog(card("Japanese art","WAR","13★"),card("Old promo","PTHS","180★"),card("Surge","40K","129★"),card("Normal","40K","129"),
                 card("Promo","PEOE","219p"),card("Prerelease","PEOE","219s")),offline());
         for(var pair:List.of(new String[]{"40k 129s","129★","S"},new String[]{"peoe 219pf","219p","F"},new String[]{"peoe 219sf","219s","F"})) {
             var found=search.search(pair[0],"",false).get();
             assertEquals(pair[1],found.cards().getFirst().identity().collectorNumber());assertEquals(pair[2],found.suggestedFinish());
         }
         assertEquals("219s",search.search("219sf","peoe",false).get().cards().getFirst().identity().collectorNumber());
+        assertEquals("13★",search.search("WAR13jf","",false).get().cards().getFirst().identity().collectorNumber());
+        assertEquals("13★",search.search("13jf","war",false).get().cards().getFirst().identity().collectorNumber());
+        assertEquals("180★",search.search("180*f","pths",false).get().cards().getFirst().identity().collectorNumber());
     }
 
     @Test void identicalOnlineRequestsAreSharedAndCachedWithoutSharingMutableCards() throws Exception {

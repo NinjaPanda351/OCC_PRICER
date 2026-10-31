@@ -331,7 +331,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
 
     private void populateTable(List<Card> cards) {
         for (Card card : cards) {
-            String code = card.getSetCode() + " " + card.getCollectorNumber();
+            String code = card.getSetCode() + " " + com.cardpricer.util.CollectorNumberCodes.forEntry(card.getSetCode(),card.getCollectorNumber());
 
             String normalPrice = card.hasNormalPrice() ? "$" + card.getPrice() : "N/A";
             String foilPrice = card.hasFoilPrice() ? "$" + card.getFoilPrice() : "N/A";
@@ -421,7 +421,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             for (int i=0;i<counts.length;i++) {
                 if (counts[i]<0) throw new IllegalArgumentException("Quantity must be non-negative");
                 if (available[i]) com.cardpricer.service.CsvRows.write(content,
-                        com.cardpricer.util.SetList.fromScryfallCode(card.getSetCode())+" "+card.getCollectorNumber()+finishes[i],
+                        com.cardpricer.util.CollectorNumberCodes.inventoryCode(card.getSetCode(),card.getCollectorNumber(),finishes[i]),
                         card.getName(),card.getArtist(),"",counts[i]);
             }
         }

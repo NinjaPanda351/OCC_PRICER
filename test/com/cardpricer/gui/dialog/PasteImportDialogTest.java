@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class PasteImportDialogTest {
     @ParameterizedTest
     @CsvSource({
+            "2 Gideon Blackblade (WAR) 13j *F*, war, 13★, F",
+            "2 Example (PTHS) 180* *F*, pths, 180★, F",
+            "2 Example (PLST) WAR-13j *F*, plst, war-13★, F",
             "2 Terrasymbiosis (PEOE) 210s *F*, peoe, 210s, F",
             "2 Terrasymbiosis (PEOE) 210p *F*, peoe, 210p, F",
             "2 Infinite Guideline Station (PEOE) 219s *F*, peoe, 219s, F",

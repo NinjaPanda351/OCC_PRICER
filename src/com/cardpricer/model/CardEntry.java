@@ -2,6 +2,7 @@ package com.cardpricer.model;
 
 import com.cardpricer.service.PricingService;
 import com.cardpricer.service.CardCsvEncoder;
+import com.cardpricer.util.CollectorNumberCodes;
 import com.cardpricer.service.CsvExportService.ExportFormat;
 import java.util.Locale;
 
@@ -33,8 +34,7 @@ public class CardEntry {
         // PLST cards save in CSV as the base code only (e.g. "MMQ 81" not "PLST MMQ-81")
         String setCode = theCard.getSetCode();
         String cn = theCard.getCollectorNumber();
-        this.mySetCollectorCode = (setCode.equalsIgnoreCase("plst") ? cn.replace('-', ' ') : setCode + " " + cn) +
-                (isFoil ? "f" : "");
+        this.mySetCollectorCode = CollectorNumberCodes.inventoryCode(setCode, cn, isFoil ? "f" : "");
 
         // Build card name with frame effect
         StringBuilder nameBuilder = new StringBuilder(theCard.getName());
@@ -116,7 +116,8 @@ public class CardEntry {
      * Determines if this is a foil entry based on the collector code
      */
     public boolean isFoil() {
-        return mySetCollectorCode.toUpperCase(Locale.ROOT).endsWith("F");
+        String code = mySetCollectorCode.toUpperCase(Locale.ROOT);
+        return code.endsWith("F") || code.matches("40K \\d+S");
     }
 
     @Override

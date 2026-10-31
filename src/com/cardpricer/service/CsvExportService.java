@@ -4,6 +4,7 @@ import com.cardpricer.model.Card;
 import com.cardpricer.model.CardEntry;
 import com.cardpricer.model.OrderItem;
 import com.cardpricer.util.AppDataDirectory;
+import com.cardpricer.util.CollectorNumberCodes;
 import java.io.IOException;
 import java.io.Writer;
 import java.math.BigDecimal;
@@ -49,7 +50,7 @@ public class CsvExportService {
             if (card.hasNormalPrice()) entries.add(new CardEntry(card, false));
             if (card.hasFoilPrice()) entries.add(new CardEntry(card, true));
             if (card.hasEtchedPrice()) entries.add(new CardEntry(
-                    (card.getSetCode().equalsIgnoreCase("plst") ? card.getCollectorNumber().replace('-',' ') : card.getSetCode()+" "+card.getCollectorNumber())+"e",
+                    CollectorNumberCodes.inventoryCode(card.getSetCode(),card.getCollectorNumber(),"e"),
                     card.getName(),card.getEtchedPriceAsBigDecimal(),card.getRarity(),card.getArtist()));
         }
         return entries;
@@ -69,8 +70,7 @@ public class CsvExportService {
         for (OrderItem item : items) {
             Card card = item.getCard();
             String cn = card.getCollectorNumber();
-            String code = (card.getSetCode().equalsIgnoreCase("plst") ? cn.replace('-', ' ') : card.getSetCode() + " " + cn)
-                    + (item.isFoil() ? "f" : "");
+            String code = CollectorNumberCodes.inventoryCode(card.getSetCode(),cn,item.isFoil() ? "f" : "");
             CsvRows.write(writer, code, card.getName(), item.getFinish(), item.getQuantity(),
                     CsvRows.money(item.getUnitPrice()), CsvRows.money(item.getTotalPrice()));
             grandTotal = grandTotal.add(item.getTotalPrice());

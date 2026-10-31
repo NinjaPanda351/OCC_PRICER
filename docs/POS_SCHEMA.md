@@ -34,7 +34,13 @@ Provider identity stays unchanged internally. Existing COK/XED aliases map only 
 
 PLST composite identifiers omit the PLST prefix and replace hyphens with spaces: `PLST C17-149` → `C17 149`. A List reprint and its original printing may share that code when their card names, languages and finishes match. This exception does not allow two distinct provider identities within PLST or within the original set to share a code. Saved identities, valuations and acquisition costs remain separate.
 
-40K surge trade lines export with the POS `S` suffix: provider collector `129★` with Surge Foil selected becomes `40K 129S` in both receiving and quantity CSVs. Lookup and saved trade records retain `129★`. Ordinary `40K 129` stock remains separate; other sets' literal collector markers are preserved.
+Special printing aliases apply to set-price uploads, receiving, and inventory quantity exports:
+
+- 40K collector `129★` with foil or Surge Foil selected exports as `40K 129S` (lowercase `s` in price files). Ordinary `129` and `129F` stay separate.
+- WAR collector `13★` is Japanese alternate art: `WAR 13j` for nonfoil and `WAR 13jF` for foil (lowercase `f` in price files). It never overwrites ordinary `WAR 13F`.
+- Other literal star numbers use the keyboard character `*`, for example `73★` becomes `73*`. Existing trade promo-to-base-foil mappings still apply first.
+
+Entry, name-search code lookup, and paste import accept these shortcuts as well as the original `★` and the word `star`. Saved provider identities and valuations retain the exact collector number. These aliases apply to newly generated exports; existing POS items and previously generated files are not renamed automatically.
 
 Other supported schemas remain Import Utility (8 columns), Item Wizard (9 columns), and Item Wizard Change Qty (5 columns). The zero-quantity mode is the same for combined and individual exports. Inventory Change Qty is a snapshot, with blank old quantity and explicit new quantity; zero can reset stock.
 

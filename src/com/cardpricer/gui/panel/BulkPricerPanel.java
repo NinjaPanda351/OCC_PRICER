@@ -33,7 +33,9 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
     private static final String[] HELP_COLS  = {"Feature", "Description"};
     private static final String[][] HELP_ROWS = {
         {"Search box",      "Filter the set list by name"},
-        {"Refresh sets",    "Check Scryfall for new sets now; the list also updates daily. Promo, token, Art Series, and Front Cards sets are excluded."},
+        {"Refresh sets",    "Check Scryfall for new sets now; the list also updates daily."},
+        {"Card selection",  "Excludes digital/Alchemy/Arena, oversized, Heroes of the Realm, HasCon, promo/token sets, and memorabilia."},
+        {"Upload codes",    "40K surge uses s; WAR Japanese art uses j (jf for foil); other stars use *. Ordinary and special printings stay separate."},
         {"Check / uncheck", "Select which sets to fetch prices for"},
         {"Select All",      "Check all currently visible sets"},
         {"Deselect All",    "Uncheck all currently visible sets"},
@@ -206,7 +208,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
         refreshSetsButton = new JButton("Refresh sets");
         refreshSetsButton.addActionListener(e -> refreshSets(true));
         setCatalogStatus = new JLabel("Bundled list; connect to update");
-        setCatalogStatus.setToolTipText("Updates daily from Scryfall; promo, token, Art Series, and Front Cards sets are excluded.");
+        setCatalogStatus.setToolTipText("Paper cards only; excludes digital/Alchemy/Arena, oversized, Heroes of the Realm, HasCon, promo/token sets, and memorabilia.");
         updates.add(refreshSetsButton, BorderLayout.NORTH);
         updates.add(setCatalogStatus, BorderLayout.SOUTH);
         panel.add(updates, BorderLayout.SOUTH);

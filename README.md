@@ -14,6 +14,8 @@ A desktop application for Magic: The Gathering card trading, pricing, inventory 
 - **POS Integration** — 19-column receiving CSV export, quantity exports, and promo-to-base-set code mapping for seamless POS import.
 - **Set Pricer** — Bulk pricing for entire sets with daily Scryfall set discovery.
 
+Type `40K 129s` for a surge foil, `WAR 13jf` for a Japanese alternate-art foil, or `*` in place of a collector-number star (for example `PTHS 180*f`). These shortcuts work in search and paste import and carry through to POS uploads. Set Pricer excludes digital/Alchemy/Arena products, oversized cards, Heroes of the Realm, HasCon, promo/token sets, and memorabilia, including previously cached set lists.
+
 ![Trade View](docs/ui/trade-laptop.png)
 
 ## Requirements

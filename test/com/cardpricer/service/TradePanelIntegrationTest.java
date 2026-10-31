@@ -98,7 +98,7 @@ class TradePanelIntegrationTest {
                 panel.addFetchedCard(card,"E","plst");
                 var field=TradePanel.class.getDeclaredField("tableModel");field.setAccessible(true);
                 var model=(TradeTableModel)field.get(panel);
-                assertEquals(1,model.getRowCount());assertEquals("PLST ARB-73★E",model.getValueAt(0,1));
+                assertEquals(1,model.getRowCount());assertEquals("PLST ARB-73*E",model.getValueAt(0,1));
                 model.setValueAt("LP",0,3);model.setValueAt(2,0,4);
                 var snapshot=TradePanel.class.getDeclaredMethod("snapshotDraft");snapshot.setAccessible(true);
                 var draft=(com.cardpricer.model.TradeDraft)snapshot.invoke(panel);
