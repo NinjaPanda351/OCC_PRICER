@@ -129,6 +129,37 @@ class CsvExportTest {
     }
 
     @ParameterizedTest
+    @EnumSource(CsvExportService.ExportFormat.class)
+    void keyboardCodesKeepSpecialPricesSeparateAndMatchIndividualAndCombinedFiles(CsvExportService.ExportFormat format) throws Exception {
+        Card regular = card("Gideon Blackblade","Artist"); regular.setSetCode("WAR"); regular.setCollectorNumber("13");
+        Card japanese = regular.copy(); japanese.setCollectorNumber("13★"); japanese.setLanguage("ja"); japanese.setFoilPrice("25.00");
+        Card surge = card("Surge card","Artist"); surge.setSetCode("40K"); surge.setCollectorNumber("129★"); surge.setPrice(null);
+        Card oldPromo = card("Old promo","Artist"); oldPromo.setSetCode("PTHS"); oldPromo.setCollectorNumber("180★"); oldPromo.setPrice(null);
+        var cards = List.of(regular,japanese,surge,oldPromo);
+        var identities = cards.stream().map(Card::identity).toList();
+        var entries = CsvExportService.flattenCards(cards);
+        assertEquals(List.of("WAR 13","WAR 13f","WAR 13j","WAR 13jf","40K 129s","PTHS 180*f"),
+                entries.stream().map(CardEntry::getSetCollectorCode).toList());
+        assertTrue(entries.get(4).isFoil());
+        for (int i=0;i<entries.size();i++) {
+            var parsed = com.cardpricer.util.CardCodeParser.parse(entries.get(i).getSetCollectorCode());
+            assertNotNull(parsed);
+            Card source = cards.get(i < 4 ? i/2 : i-2);
+            assertEquals(source.getCollectorNumber(),parsed.collectorNumber);
+        }
+        new CsvExportService(directory).exportCardsToCsv(cards,"special.csv",format);
+        var combined = new StringWriter(); CardCsvEncoder.write(combined,entries,format);
+        assertEquals(Files.readString(directory.resolve("prices/special.csv")),combined.toString());
+        var rows = parse(combined.toString());
+        int offset = format == CsvExportService.ExportFormat.IMPORT_UTILITY ? 1 : 0;
+        if (format != CsvExportService.ExportFormat.ITEM_WIZARD_CHANGE_QTY_ZERO) {
+            assertEquals("20.00",rows.get(offset+1).get(format == CsvExportService.ExportFormat.IMPORT_UTILITY ? 7 : 8));
+            assertEquals("25.00",rows.get(offset+3).get(format == CsvExportService.ExportFormat.IMPORT_UTILITY ? 7 : 8));
+        }
+        assertEquals(identities,cards.stream().map(Card::identity).toList());
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "PWAR, 220s, F, WAR 220F",
             "pwar, 220s★, F, WAR 220F",
@@ -137,13 +168,16 @@ class CsvExportTest {
             "PDMU, 1, F, DMU 1F",
             "PCHK, 1★, F, COK 1F",
             "WAR, 220, '', WAR 220",
-            "PLST, ARB-73★, E, ARB 73★E",
+            "PLST, ARB-73★, E, ARB 73*E",
             "PCY, 12, F, PCY 12F",
             "PIP, 12, S, PIP 12S",
             "40K, 129★, S, 40K 129S",
             "40k, 129, S, 40K 129S",
             "40K, 129, '', 40K 129",
-            "TST, 73★, S, TST 73★S",
+            "TST, 73★, S, TST 73*S",
+            "WAR, 13★, F, WAR 13jF",
+            "WAR, 13★, '', WAR 13j",
+            "40K, 129★, F, 40K 129S",
             "PRM, 12, F, PRM 12F",
             "PEOE, 210a, F, PEOE 210aF"
     })

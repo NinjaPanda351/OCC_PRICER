@@ -65,7 +65,7 @@ public final class PriceCheckPanel extends JPanel {
         JPanel entry=AppTheme.transparent(new BorderLayout(8,8));
         inputField.putClientProperty("JTextField.placeholderText","Set + number, e.g. TDM 3 or PLST ARB 1");
         inputField.putClientProperty("JTextField.leadingIcon",new AppIcon(AppIcon.Kind.SEARCH,16));
-        inputField.setToolTipText("Enter a set and collector number; add F, E or S for finish. Enter checks and clears the line; F2 searches by name.");
+        inputField.setToolTipText("Add F, E or S for finish. 40K 129s: surge; WAR 13jf: Japanese foil; *: star. Enter checks; F2 searches by name.");
         inputField.getAccessibleContext().setAccessibleName("Price check card code or name");
         inputField.addActionListener(e -> checkInput(true));
         entry.add(inputField,BorderLayout.CENTER);

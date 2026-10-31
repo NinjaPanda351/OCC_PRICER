@@ -1,3 +1,8 @@
+Unreleased
+- Added keyboard shortcuts for star printings: WAR 13jf for Japanese alternate-art foil, 40K 129s for surge foil, and * for other collector stars. Original star codes and the word star remain accepted.
+- Unified special printing codes across set-price, receiving, and inventory quantity uploads while preserving promo-to-base-foil mappings and exact saved identities.
+- Set Pricer filters digital/Alchemy/Arena, oversized, Heroes of the Realm, HasCon, and memorabilia products from cached/new set lists and fetched cards.
+
 v5.0.7
 - Shared buy rates show live sync status and a direct review action beside bounties; review migrates older shared files while preserving backups.
 - Computers without pending edits catch up after missing several rate updates; accepting shared rates no longer creates an unnecessary shared revision.

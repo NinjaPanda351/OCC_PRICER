@@ -132,8 +132,10 @@ public class TradeItem {
      * Returns the set collector code (e.g., "COK 1" or "COK 1F")
      */
     public String getSetCollectorCode() {
+        if ("40K".equalsIgnoreCase(myCard.getSetCode()) && ("S".equals(myFinishType) || "F".equals(myFinishType)))
+            return com.cardpricer.util.CollectorNumberCodes.inventoryCode(myCard.getSetCode(),myCard.getCollectorNumber(),myFinishType);
         return myCard.getSetCode() + " " +
-                myCard.getCollectorNumber() +
+                com.cardpricer.util.CollectorNumberCodes.forEntry(myCard.getSetCode(),myCard.getCollectorNumber()) +
                 myFinishType;
     }
 

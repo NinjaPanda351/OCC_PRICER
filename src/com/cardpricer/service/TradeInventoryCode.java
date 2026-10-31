@@ -2,6 +2,7 @@ package com.cardpricer.service;
 
 import com.cardpricer.model.TradeItem;
 import com.cardpricer.util.SetList;
+import com.cardpricer.util.CollectorNumberCodes;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -17,10 +18,6 @@ final class TradeInventoryCode {
         var card = item.getCard();
         String set = SetList.fromScryfallCode(card.getSetCode());
         String number = card.getCollectorNumber();
-        // Scryfall identifies 40K surge printings with a star; the POS uses S.
-        // Keep the provider number on the card and translate only the exported code.
-        if ("40K".equals(set) && "S".equals(item.getFinishType()) && number.matches("\\d+★"))
-            number = number.substring(0, number.length() - 1);
         // Only P-prefixed versions of known base sets are set promos. PLST, PIP,
         // PCY and standalone promotional sets keep their existing identifiers.
         if (set.startsWith("P") && !SetList.isValidSetCode(set)) {
@@ -30,8 +27,7 @@ final class TradeInventoryCode {
                 return new Mapping(base + " " + match.group(1) + "F", true);
             }
         }
-        return new Mapping(("PLST".equals(set) ? number.replace('-', ' ') : set + " " + number)
-                + item.getFinishType(), false);
+        return new Mapping(CollectorNumberCodes.inventoryCode(set, number, item.getFinishType()), false);
     }
 
     /** Intentional promo/base and List/original aliases may share stock; unrelated collisions still fail. */

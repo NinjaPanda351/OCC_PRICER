@@ -9,6 +9,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class CardCodeParserTest {
     @ParameterizedTest
     @CsvSource({
+            "WAR13jf, war, 13★, F",
+            "WAR 13j, war, 13★, ''",
+            "WAR 13starf, war, 13★, F",
+            "WAR 13*f, war, 13★, F",
+            "PTHS 180*f, pths, 180★, F",
+            "PWAR 220s*f, pwar, 220s★, F",
+            "PLST WAR 13jf, plst, WAR-13★, F",
+            "40K 129*s, 40k, 129★, S",
+            "40k129s, 40k, 129★, S",
             "PEOE 210sf, peoe, 210s, F",
             "PEOE 210pf, peoe, 210p, F",
             "peoe 219pf, peoe, 219p, F",
@@ -60,5 +69,11 @@ class CardCodeParserTest {
     @ValueSource(strings = {"Black Lotus", "Lightning Bolt", "PEOE", "PEOE nope", "TDM ARB 3", ""})
     void namesAndInvalidCodesAreNotParsed(String input) {
         assertNull(CardCodeParser.parse(input));
+    }
+
+    @org.junit.jupiter.api.Test void formatsSpecialCodesWithKeyboardAliases() {
+        assertEquals("40K 129s",CardCodeParser.format(CardCodeParser.parse("40K 129★s")));
+        assertEquals("WAR 13j f",CardCodeParser.format(CardCodeParser.parse("WAR 13★f")));
+        assertEquals("PTHS 180* f",CardCodeParser.format(CardCodeParser.parse("PTHS 180★f")));
     }
 }

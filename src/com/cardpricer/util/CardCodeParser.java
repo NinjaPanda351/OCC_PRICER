@@ -19,6 +19,7 @@ public final class CardCodeParser {
     public static ParsedCode parse(String input) {
         if (input==null || input.isBlank()) return null;
         String text=input.trim().replaceAll("\\s+", " ");
+        text=text.replaceFirst("(?i)^(40k)(?=\\d)", "$1 ");
         text=text.replaceFirst("(?i)^([a-z]{3,8})(?=\\d)", "$1 ");
         var match=CODE.matcher(text);
         if (!match.matches()) return null;
@@ -42,6 +43,7 @@ public final class CardCodeParser {
     /** Builds a lookup from separate fields, preserving markers and the known 40K surge numbering. */
     public static ParsedCode forLookup(String set,String number,String finish) {
         String providerSet=SetList.toScryfallCode(set);
+        number=CollectorNumberCodes.forLookup(providerSet,number);
         String selectedFinish=finish.toUpperCase(Locale.ROOT);
         // 40K's surge cards have their own star-numbered records (129 -> 129★).
         // Other sets such as PIP use plain numbers for their surge printings.
@@ -57,8 +59,11 @@ public final class CardCodeParser {
 
     /** Formats a ParsedCode without changing its collector number or finish on the next parse. */
     public static String format(ParsedCode code) {
+        if ("40k".equalsIgnoreCase(code.setCode) && "S".equalsIgnoreCase(code.finish)
+                && code.collectorNumber.matches("\\d+★"))
+            return "40K " + code.collectorNumber.substring(0,code.collectorNumber.length()-1) + "s";
         StringBuilder formatted = new StringBuilder(code.setCode.toUpperCase(Locale.ROOT))
-                .append(' ').append(code.collectorNumber);
+                .append(' ').append(CollectorNumberCodes.forEntry(code.setCode,code.collectorNumber));
 
         if (!code.finish.isEmpty()) {
             // Keep ordinary 3f/3e/3s codes compact; separate marked numbers and

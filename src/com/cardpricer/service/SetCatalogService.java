@@ -90,13 +90,9 @@ public class SetCatalogService {
         for (int i = 0; i < data.length(); i++) {
             JSONObject set = data.getJSONObject(i);
             String type = set.getString("set_type");
-            if (type.equals("promo") || type.equals("token")) continue;
+            if (!SetPricerFilter.includeSet(set)) continue;
             String apiCode = set.getString("code").toLowerCase(Locale.ROOT);
             String name = set.getString("name");
-            // Scryfall groups Art Series and Front Cards with other memorabilia.
-            String normalizedName = name.toLowerCase(Locale.ROOT);
-            if (type.equals("memorabilia") && (normalizedName.endsWith("art series")
-                    || normalizedName.endsWith("front cards"))) continue;
             if (!apiCode.matches("[a-z0-9]{2,8}") || name.isBlank() || type.isBlank()) {
                 throw new IOException("Invalid set directory entry");
             }

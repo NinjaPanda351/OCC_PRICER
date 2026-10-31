@@ -51,7 +51,9 @@ public class ScryfallApiService {
 
                 // Parse each card in the response
                 for (int i = 0; i < data.length(); i++) {
-                    Card card = parseCardFromJson(data.getJSONObject(i));
+                    JSONObject printing = data.getJSONObject(i);
+                    if (!SetPricerFilter.includeCard(printing)) continue;
+                    Card card = parseCardFromJson(printing);
                     allCards.add(card);
                 }
 

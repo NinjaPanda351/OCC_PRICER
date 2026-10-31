@@ -40,7 +40,7 @@ class SetCatalogServiceTest {
                 .put(set("pnew", "Future Promos", "promo", "2027-01-01"))
                 .put(set("tnew", "Future Tokens", "token", "2027-01-01"));
         var catalog = service(data, now).refresh();
-        assertEquals(List.of("NEW", "MEM", "TDM", "PIP", "COK"), catalog.sets().stream().map(SetCatalogService.Entry::code).toList());
+        assertEquals(List.of("NEW", "TDM", "PIP", "COK"), catalog.sets().stream().map(SetCatalogService.Entry::code).toList());
         var old = catalog.sets().getLast();
         assertEquals("chk", old.apiCode());
         assertTrue(old.matches("champions"));
@@ -56,6 +56,29 @@ class SetCatalogServiceTest {
         assertFalse(service.needsRefresh(catalog));
         assertFalse(service(new JSONArray(), now.plusSeconds(86399)).needsRefresh(catalog));
         assertTrue(service(new JSONArray(), now.plusSeconds(86400)).needsRefresh(catalog));
+    }
+
+    @Test void unwantedProductsAreRemovedFromFreshAndPreviouslySavedDirectories() throws Exception {
+        JSONArray data = new JSONArray()
+                .put(set("war", "War of the Spark", "expansion", "2019-05-03"))
+                .put(set("40k", "Warhammer 40,000 Commander", "commander", "2022-10-07"))
+                .put(set("ywar", "Alchemy: War", "alchemy", "2026-01-01"))
+                .put(set("ha9", "Historic Anthology 9", "box", "2026-01-01").put("digital",true))
+                .put(set("ana", "Arena New Player Experience", "starter", "2020-01-01"))
+                .put(set("oc17", "Commander 2017 Oversized", "commander", "2017-01-01"))
+                .put(set("phtr", "2016 Heroes of the Realm", "funny", "2017-01-01"))
+                .put(set("ph29", "2029 Heroes of the Realm", "funny", "2030-01-01"))
+                .put(set("h17", "HasCon 2017", "funny", "2017-01-01"))
+                .put(set("min", "Minigames", "minigame", "2020-01-01"))
+                .put(set("van", "Vanguard", "vanguard", "1997-01-01"));
+        // Old version-1 caches are filtered immediately, even while offline.
+        Files.writeString(temp.resolve("sets.json"),new JSONObject().put("version",1)
+                .put("updated_at",now.toString()).put("data",data).toString());
+        var service = service(data,now);
+        var cached = service.loadCached();
+        assertEquals(List.of("40K","WAR"),cached.sets().stream().map(SetCatalogService.Entry::code).toList());
+        assertEquals(cached,service.refresh());
+        assertTrue(SetCatalogService.bundled().sets().stream().anyMatch(entry -> entry.code().equals("40K")));
     }
 
     @Test void providerCodesThatCollideWithPosAliasesRemainDistinct() throws Exception {

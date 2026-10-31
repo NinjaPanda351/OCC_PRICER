@@ -57,7 +57,7 @@ public class PasteImportDialog extends JDialog {
     //        2 Inquisition of Kozilek (CN2) 140
     //        1 Alpine Moon (PLST) M19-128
     private static final Pattern MOXFIELD_LINE_PATTERN = Pattern.compile(
-            "^\\s*(\\d+)\\s+(.+?)\\s+\\((\\w+)\\)\\s+([^\\s*]+)(?:\\s+\\*([FES])\\*)?\\s*$",
+            "^\\s*(\\d+)\\s+(.+?)\\s+\\((\\w+)\\)\\s+([^\\s]+)(?:\\s+\\*([FES])\\*)?\\s*$",
             Pattern.CASE_INSENSITIVE);
 
     // ── Private helpers ───────────────────────────────────────────────────────
@@ -164,6 +164,7 @@ public class PasteImportDialog extends JDialog {
         JScrollPane inputScroll = new JScrollPane(inputArea);
         inputScroll.setPreferredSize(new Dimension(470, 160));
         codeListTab.add(inputScroll, BorderLayout.CENTER);
+        codeListTab.add(new JLabel("40K 129s = surge; WAR 13jf = Japanese foil; * = star"), BorderLayout.SOUTH);
         inputTabPane.addTab("Code List", codeListTab);
 
         // Tab 2: Moxfield / ManaBox

@@ -349,7 +349,8 @@ public class CardSearchDialog extends JDialog {
         public String toString() {
             StringBuilder sb = new StringBuilder();
             sb.append(card.getName());
-            sb.append(" [").append(card.getSetCode()).append(" ").append(card.getCollectorNumber()).append("]");
+            sb.append(" [").append(card.getSetCode()).append(" ")
+                    .append(com.cardpricer.util.CollectorNumberCodes.forEntry(card.getSetCode(),card.getCollectorNumber())).append("]");
 
             if (card.getFrameEffectDisplay() != null) {
                 sb.append(" - ").append(card.getFrameEffectDisplay());
@@ -395,7 +396,7 @@ public class CardSearchDialog extends JDialog {
                 html.append("<b>").append(escapeHtml(card.getName())).append("</b>");
                 html.append(" <span style='color:gray;'>[")
                         .append(card.getSetCode()).append(" ")
-                        .append(card.getCollectorNumber())
+                        .append(com.cardpricer.util.CollectorNumberCodes.forEntry(card.getSetCode(),card.getCollectorNumber()))
                         .append("]</span>");
 
                 if (card.getFrameEffectDisplay() != null) {

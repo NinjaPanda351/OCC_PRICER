@@ -95,6 +95,8 @@ public class TradePanel extends JPanel {
         {"TDM 3e",         "Etched finish"},
         {"PIP 882s",       "Surge foil — use the surge printing's collector number"},
         {"40K 129s",       "40K surge foil (looks up collector 129★)"},
+        {"WAR 13jf",       "Japanese alternate-art foil (WAR 13j for nonfoil)"},
+        {"PTHS 180*f",     "Use * for a star collector number; add f for foil"},
         {"PEOE 219sf",     "Promo 219s, foil (also PEOE 219s F)"},
         {"PEOE 219pf",     "Promo 219p, foil"},
         {"PLST ARB 1",     "The List card (PLST + original set + number)"},
@@ -457,6 +459,7 @@ public class TradePanel extends JPanel {
         cardCodeField.setFont(AppTheme.FONT_BODY.deriveFont(16f));
         cardCodeField.setPreferredSize(new Dimension(260, 36));
         cardCodeField.putClientProperty("JTextField.placeholderText", "Set + collector number, e.g. TDM 3");
+        cardCodeField.setToolTipText("40K 129s: surge foil; WAR 13jf: Japanese alternate-art foil; use * instead of ★.");
         cardCodeField.putClientProperty("JTextField.leadingIcon", new com.cardpricer.gui.AppIcon(com.cardpricer.gui.AppIcon.Kind.SEARCH));
         cardCodeField.setToolTipText(instructionLabel.getToolTipText());
         JButton addCardButton = AppTheme.primaryButton("Add card");
