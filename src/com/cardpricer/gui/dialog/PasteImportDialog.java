@@ -403,29 +403,27 @@ public class PasteImportDialog extends JDialog {
                     // Throttle only between consecutive API calls
                     if (lastWasApiCall) Thread.sleep(CardConstants.API_RATE_LIMIT_MS);
 
-                    // Try the local catalog first (O(1), instant)
-                    java.util.Optional<Card> hit =
-                            catalog.lookup(parsed.setCode, parsed.collectorNumber);
-                    if (hit.isPresent()) {
-                        FetchedResult r = new FetchedResult(parsed, hit.get(), hasPrice(hit.get(),parsed.finish) ? null : noPrice(hit.get(),parsed.finish));
-                        allResults.add(r);
-                        publish(r);
-                        lastWasApiCall = false;
-                    } else {
-                        // Catalog miss — fall back to Scryfall API
+                    // Local catalog first (instant), then Scryfall
+                    Card card = catalog.lookup(parsed.setCode, parsed.collectorNumber).orElse(null);
+                    boolean usedApi = card == null;
+                    String error = null;
+                    if (card == null) {
                         try {
-                            Card card = apiService.fetchCard(
-                                    parsed.setCode, parsed.collectorNumber);
-                            FetchedResult r = new FetchedResult(parsed, card, hasPrice(card,parsed.finish) ? null : noPrice(card,parsed.finish));
-                            allResults.add(r);
-                            publish(r);
+                            card = apiService.fetchCard(parsed.setCode, parsed.collectorNumber);
                         } catch (Exception e) {
-                            FetchedResult r = new FetchedResult(parsed, null, e.getMessage());
-                            allResults.add(r);
-                            publish(r);
+                            error = e.getMessage();
                         }
-                        lastWasApiCall = true;
                     }
+                    card = com.cardpricer.service.CardSearchService.preferStar(card, parsed, number ->
+                            catalog.lookup(parsed.setCode, number).orElseGet(() -> {
+                                try { return apiService.fetchCard(parsed.setCode, number); }
+                                catch (Exception e) { return null; }
+                            }));
+                    // A card without a price is still imported; the trade screen asks for it.
+                    FetchedResult r = new FetchedResult(parsed, card, card == null ? error : null);
+                    allResults.add(r);
+                    publish(r);
+                    lastWasApiCall = usedApi;
                 }
                 return allResults;
             }
@@ -438,9 +436,11 @@ public class PasteImportDialog extends JDialog {
                     if (result.ok()) {
                         BigDecimal price = getDisplayPrice(result);
                         String finishTag = finishTag(result.parsed().finish);
+                        boolean needsPrice = !hasPrice(result.card(), result.parsed().finish)
+                                || com.cardpricer.util.SecretLair.needsLookUp(result.card(), result.parsed().finish);
                         label = "OK  " + result.card().getName()
                                 + finishTag
-                                + "   $" + String.format("%.2f", price);
+                                + (needsPrice ? "   price needed" : "   $" + String.format("%.2f", price));
                         resultModel.addElement(new ListItem(label, true));
                     } else {
                         String code = result.parsed().setCode
@@ -488,10 +488,6 @@ public class PasteImportDialog extends JDialog {
 
     private static boolean hasPrice(Card card,String finish) {
         return switch (finish) { case "E" -> card.hasEtchedPrice(); case "F","S" -> card.hasFoilPrice(); default -> card.hasNormalPrice(); };
-    }
-
-    private static String noPrice(Card card,String finish) {
-        return "No price for selected finish. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card,finish);
     }
 
     private static BigDecimal getDisplayPrice(FetchedResult r) {

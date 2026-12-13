@@ -1,3 +1,7 @@
+Unreleased
+- Paste import and price check ask for a price when a card has none, instead of leaving it out. Secret Lair foils are asked for too.
+- A foil or etched code such as 180f finds the star printing when the plain card does not come in that finish.
+
 v5.0.11
 - Secret Lair foil, etched and surge prices are no longer taken from Scryfall: they show 0.00 and must be looked up. Set price files contain 0.00 for them.
 - Cards needing a manual price now show a Card Kingdom suggested price when one is available.
