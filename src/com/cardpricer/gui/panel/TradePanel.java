@@ -1689,10 +1689,23 @@ public class TradePanel extends JPanel {
             lastSavedTxtPath=com.cardpricer.util.AppDataDirectory.trades().toPath().resolve(
                     com.cardpricer.service.TradeApplicationService.outputPrefix(draft,correction)+".txt").toString();
             clearTradeState();TradeReceivingExportService.syncMissingToSharedFolder();
-            JOptionPane.showMessageDialog(getParentWindow(),pending==0 ? "Trade saved. Output files are ready."
-                    : "Trade saved; export pending. Use Retry exports without another payment.");
+            String message=pending==0 ? "Trade saved. Output files are ready."
+                    : "Trade saved; export pending. Use Retry exports without another payment.";
+            // A correction keeps its original trade date, so its name is copied from History instead.
+            if (correction) JOptionPane.showMessageDialog(getParentWindow(),message);
+            else offerImportName(message,draft);
         });
         } finally { if(hasUnsavedCards()) autosaveTimer.restart(); }
+    }
+
+    private void offerImportName(String message, com.cardpricer.model.TradeDraft draft) {
+        String name=com.cardpricer.util.ImportName.of(java.time.LocalDate.ofInstant(
+                java.time.Instant.parse(draft.quotedAt()),java.time.ZoneId.systemDefault()),draft.trader(),draft.customer());
+        Object[] options={"Copy import name","Close"};
+        int choice=JOptionPane.showOptionDialog(getParentWindow(),message+"\n\nImport name: "+name,"Trade Saved",
+                JOptionPane.DEFAULT_OPTION,JOptionPane.INFORMATION_MESSAGE,null,options,options[0]);
+        if (choice==0) java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                new java.awt.datatransfer.StringSelection(name), null);
     }
 
     private java.nio.file.Path ledgerPath() {
