@@ -1,3 +1,10 @@
+v5.0.11
+- Secret Lair foil, etched and surge prices are no longer taken from Scryfall: they show 0.00 and must be looked up. Set price files contain 0.00 for them.
+- Cards needing a manual price now show a Card Kingdom suggested price when one is available.
+- Exported codes no longer contain *: for example, 180*f is now 180f.
+- Saving a trade requires team member and customer; paying by check also requires driver's license and check number.
+- The Help button is labelled, checked boxes are easier to see, and unreadable check mark symbols were replaced.
+
 v5.0.10
 - Added keyboard shortcuts for star printings: WAR 13jf for Japanese alternate-art foil, 40K 129s for surge foil, and * for other collector stars. Original star codes and the word star remain accepted.
 - Unified special printing codes across set-price, receiving, and inventory quantity uploads while preserving promo-to-base-foil mappings and exact saved identities.
