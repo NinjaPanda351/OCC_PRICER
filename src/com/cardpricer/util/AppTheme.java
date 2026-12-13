@@ -98,6 +98,14 @@ public final class AppTheme {
         return b;
     }
 
+    /** The same labelled, filled Help button on every screen. */
+    public static JButton helpButton() {
+        JButton b = primaryButton("Help");
+        b.setIcon(new com.cardpricer.gui.AppIcon(com.cardpricer.gui.AppIcon.Kind.HELP, 17));
+        b.setIconTextGap(6);
+        return b;
+    }
+
     /**
      * Destructive action with a quiet red foreground.
      */

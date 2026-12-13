@@ -198,7 +198,7 @@ public class ScryfallCatalogService implements SearchableCardRepository {
 
     /** Deserialises a {@link Card} from a compact cache-line JSON object. */
     private static Card cardFromCacheLine(JSONObject obj) {
-        if (obj.has("name")) return ProviderCardMapper.fromJson(obj);
+        if (obj.has("name")) return com.cardpricer.util.SecretLair.zeroFoilPrices(ProviderCardMapper.fromJson(obj));
         Card card = new Card();
         card.setName(obj.getString("nm"));
         card.setSetCode(obj.getString("s"));
@@ -219,7 +219,7 @@ public class ScryfallCatalogService implements SearchableCardRepository {
             card.setFrameEffects(fx);
         }
         if (obj.has("i")) card.setImageUrl(obj.getString("i"));
-        return card;
+        return com.cardpricer.util.SecretLair.zeroFoilPrices(card);
     }
 
     // ── Download and build ────────────────────────────────────────────────────
@@ -397,7 +397,7 @@ public class ScryfallCatalogService implements SearchableCardRepository {
      * Exact provider set and collector identifiers are retained, including PLST composites.
      */
     private static void processCardJson(JSONObject json, Map<String, com.cardpricer.model.ProviderPrinting> index, PrintWriter cacheWriter) {
-        Card card = ProviderCardMapper.fromJson(json);
+        Card card = com.cardpricer.util.SecretLair.zeroFoilPrices(ProviderCardMapper.fromJson(json));
         String key = buildKey(card.getSetCode(), card.getCollectorNumber());
         var previous = index.putIfAbsent(key, com.cardpricer.model.ProviderPrinting.from(card));
         if (previous != null && !previous.identity().providerId().equals(card.getProviderId()))

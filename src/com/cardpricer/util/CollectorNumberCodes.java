@@ -25,7 +25,7 @@ public final class CollectorNumberCodes {
         return number.replace('★', '*');
     }
 
-    /** Export aliases preserve distinct printings; never simply drop a star. */
+    /** Export codes never contain a star; WAR Japanese art and 40K surge keep their own letters. */
     public static String inventoryCode(String set, String number, String finish) {
         String code = SetList.fromScryfallCode(set);
         if ("40K".equals(code) && number.matches("\\d+★")
@@ -37,6 +37,6 @@ public final class CollectorNumberCodes {
             if (separator > 0)
                 return inventoryCode(number.substring(0, separator), number.substring(separator + 1), finish);
         }
-        return code + " " + forEntry(set, number) + finish;
+        return code + " " + forEntry(set, number).replace("*", "") + finish;
     }
 }

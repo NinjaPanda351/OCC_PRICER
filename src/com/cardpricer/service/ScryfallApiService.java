@@ -181,7 +181,7 @@ public class ScryfallApiService {
      * @return A populated Card object
      */
     public Card parseCardFromJson(JSONObject json) {
-        Card card=ProviderCardMapper.fromJson(json);
+        Card card=com.cardpricer.util.SecretLair.zeroFoilPrices(ProviderCardMapper.fromJson(json));
         card.setPriceObservedAt(java.time.Instant.now().toString());
         return card;
     }

@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.cardpricer.util.SecretLair;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -138,14 +139,14 @@ class CsvExportTest {
         var cards = List.of(regular,japanese,surge,oldPromo);
         var identities = cards.stream().map(Card::identity).toList();
         var entries = CsvExportService.flattenCards(cards);
-        assertEquals(List.of("WAR 13","WAR 13f","WAR 13j","WAR 13jf","40K 129s","PTHS 180*f"),
+        assertEquals(List.of("WAR 13","WAR 13f","WAR 13j","WAR 13jf","40K 129s","PTHS 180f"),
                 entries.stream().map(CardEntry::getSetCollectorCode).toList());
         assertTrue(entries.get(4).isFoil());
         for (int i=0;i<entries.size();i++) {
             var parsed = com.cardpricer.util.CardCodeParser.parse(entries.get(i).getSetCollectorCode());
             assertNotNull(parsed);
             Card source = cards.get(i < 4 ? i/2 : i-2);
-            assertEquals(source.getCollectorNumber(),parsed.collectorNumber);
+            assertEquals(source.getCollectorNumber().replace(i == 5 ? "★" : "", ""),parsed.collectorNumber);
         }
         new CsvExportService(directory).exportCardsToCsv(cards,"special.csv",format);
         var combined = new StringWriter(); CardCsvEncoder.write(combined,entries,format);
@@ -168,13 +169,13 @@ class CsvExportTest {
             "PDMU, 1, F, DMU 1F",
             "PCHK, 1★, F, COK 1F",
             "WAR, 220, '', WAR 220",
-            "PLST, ARB-73★, E, ARB 73*E",
+            "PLST, ARB-73★, E, ARB 73E",
             "PCY, 12, F, PCY 12F",
             "PIP, 12, S, PIP 12S",
             "40K, 129★, S, 40K 129S",
             "40k, 129, S, 40K 129S",
             "40K, 129, '', 40K 129",
-            "TST, 73★, S, TST 73*S",
+            "TST, 73★, S, TST 73S",
             "WAR, 13★, F, WAR 13jF",
             "WAR, 13★, '', WAR 13j",
             "40K, 129★, F, 40K 129S",
@@ -216,6 +217,26 @@ class CsvExportTest {
         var inventoryRows=parse(Files.readString(Path.of(inventory)));
         assertEquals(1,inventoryRows.size());assertEquals("EOE 210F",inventoryRows.getFirst().get(0));
         assertEquals("9",inventoryRows.getFirst().get(4));
+    }
+
+    @Test void priceFilesDropStarsWithoutOverwritingPlainPrices() {
+        Card star=card("Alternate","Artist");star.setSetCode("PLS");star.setCollectorNumber("74★");star.setPrice("9.00");star.setFoilPrice(null);
+        Card plain=star.copy();plain.setCollectorNumber("74");plain.setPrice("1.00");
+        var entries=CsvExportService.flattenCards(List.of(star,plain));
+        assertEquals(1,entries.size());
+        assertEquals("PLS 74",entries.getFirst().getSetCollectorCode());
+        assertEquals(plain.getPriceAsBigDecimal(),entries.getFirst().getPrice());
+    }
+
+    @Test void secretLairFoilsAreZeroedForLookUp() {
+        Card lair=card("Lair card","Artist");lair.setSetCode("SLD");lair.setCollectorNumber("12");lair.setFoilPrice("80.00");
+        var json=ProviderCardMapper.toJson(lair);
+        Card loaded=new ScryfallApiService().parseCardFromJson(json);
+        assertTrue(SecretLair.needsLookUp(loaded,"F"));
+        assertFalse(SecretLair.needsLookUp(loaded,""));
+        var foil=CsvExportService.flattenCards(List.of(loaded)).get(1);
+        assertEquals("SLD 12f",foil.getSetCollectorCode());
+        assertEquals(0,foil.getRoundedPrice().signum());
     }
 
     @Test void promoAliasDoesNotHideUnrelatedPrintingCollisions() {

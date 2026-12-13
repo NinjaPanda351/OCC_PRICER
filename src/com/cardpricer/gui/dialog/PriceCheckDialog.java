@@ -313,6 +313,12 @@ public class PriceCheckDialog extends JDialog {
         addButton.setEnabled(card.hasNormalPrice() || card.hasFoilPrice() || card.hasEtchedPrice());
         statusLabel.setText(" ");
         statusLabel.setForeground(AppTheme.SUCCESS);
+        String finish = initialFinish == null ? "" : initialFinish;
+        if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card, finish)
+                || com.cardpricer.util.SecretLair.needsLookUp(card, finish)) {
+            statusLabel.setText("<html>No price for this finish. "
+                    + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finish) + "</html>");
+        }
         updateOfferDisplay();
     }
 
@@ -368,12 +374,12 @@ public class PriceCheckDialog extends JDialog {
 
         onAddCallback.accept(currentCard, finish);
 
-        statusLabel.setText("\u2713 Added");
+        statusLabel.setText("Added");
         statusLabel.setForeground(AppTheme.SUCCESS);
 
         // Clear the status message after 2 seconds
         Timer clearTimer = new Timer(2000, e -> {
-            if (statusLabel.getText().startsWith("\u2713")) {
+            if ("Added".equals(statusLabel.getText())) {
                 statusLabel.setText(" ");
             }
         });

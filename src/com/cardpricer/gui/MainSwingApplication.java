@@ -87,6 +87,10 @@ public class MainSwingApplication {
 
         // 3) Always start Swing on the EDT
         SwingUtilities.invokeLater(() -> new MainSwingApplication().start());
+
+        // 4) Card Kingdom suggestions for unpriced cards; rechecked hourly for long sessions
+        com.cardpricer.service.CardKingdomPrices.shared().refreshInBackground();
+        new javax.swing.Timer(3_600_000, e -> com.cardpricer.service.CardKingdomPrices.shared().refreshInBackground()).start();
     }
 
     private void start() {

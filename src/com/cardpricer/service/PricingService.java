@@ -54,6 +54,8 @@ public class PricingService {
      * @return adjusted, rounded price
      */
     public BigDecimal applyPricingRules(BigDecimal price, String rarity) {
+        // Zero means "not priced yet" (Secret Lair foils); a rarity minimum must not hide that.
+        if (price.signum() == 0) return BigDecimal.ZERO;
         BigDecimal minimum = getMinimumByRarity(rarity);
         BigDecimal priceToRound = price.max(minimum);
 

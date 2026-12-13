@@ -391,14 +391,23 @@ public class TradePanel extends JPanel {
     // Payment selection callback
     // -------------------------------------------------------------------------
 
+    /** The driver's license and check number are locked unless the payout includes a check. */
+    private void setCheckFieldsEnabled(boolean enabled) {
+        checkNumberField.setEnabled(enabled);
+        driversLicenseField.setEnabled(enabled);
+        driversLicenseField.putClientProperty("JTextField.placeholderText", enabled ? "Required for checks" : "Locked: checks only");
+        driversLicenseField.repaint();
+    }
+
     /** Called by PaymentTypePanel whenever the payout selection changes. */
     private void onPaymentSelectionChanged() {
         String type = paymentTypePanel.getPaymentType();
         boolean needsCheck = "check".equals(type) || "partial".equals(type);
         if (needsCheck) detailsExpandedOverride = true;
-        checkNumberField.setEnabled(needsCheck);
+        setCheckFieldsEnabled(needsCheck);
         if (!needsCheck) {
             checkNumberField.setText("");
+            driversLicenseField.setText("");
         }
         if (saveExportBtn != null) {
             saveExportBtn.setText(editingRevision!=null ? "Save changes" : "inventory".equals(type) ? "Confirm trade" : "Save & export");
@@ -437,11 +446,11 @@ public class TradePanel extends JPanel {
         customerNameField = new JTextField(10);
         driversLicenseField = new JTextField(10);
         checkNumberField = new JTextField(10);
-        checkNumberField.setEnabled(false);
         fields.add(labeledField("Team member", traderNameField, "Your name"));
         fields.add(labeledField("Customer", customerNameField, "Customer name"));
-        fields.add(labeledField("Driver's license", driversLicenseField, "ID reference"));
+        fields.add(labeledField("Driver's license", driversLicenseField, ""));
         fields.add(labeledField("Check number", checkNumberField, "Check no."));
+        setCheckFieldsEnabled(false);
         tradeInfoPanel.add(fields, BorderLayout.SOUTH);
         JPanel payment = AppTheme.transparent(new BorderLayout(14, 0));
         payment.add(AppTheme.mutedLabel("Payout method"), BorderLayout.WEST);
@@ -866,9 +875,8 @@ public class TradePanel extends JPanel {
         undoBtn.addActionListener(e -> undoLastCard());
         JButton vintage = AppTheme.secondaryButton("Vintage codes"); vintage.setToolTipText("Vintage reference (F4)");
         vintage.addActionListener(e -> showVintageReference());
-        JButton help = AppTheme.secondaryButton(""); help.setIcon(new com.cardpricer.gui.AppIcon(com.cardpricer.gui.AppIcon.Kind.HELP, 17));
+        JButton help = AppTheme.helpButton();
         help.setToolTipText("Keyboard shortcuts (F1)"); help.getAccessibleContext().setAccessibleName("Keyboard shortcuts");
-        help.setMargin(new Insets(7, 7, 7, 7));
         help.addActionListener(e -> ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this), HELP_TITLE, HELP_COLS, HELP_ROWS));
         JButton drafts=AppTheme.secondaryButton("Drafts");
         drafts.addActionListener(e -> {
@@ -1033,7 +1041,7 @@ public class TradePanel extends JPanel {
 
         BigDecimal price = showPriceInputDialog("Manual Price Entry",
                 String.format(java.util.Locale.ROOT, "Card '%s' has no %s price listed.\nEnter manual price:",
-                        card.getName(), finishType));
+                        card.getName(), finishType) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, parsed.finish));
 
         if (price == null) {
             cardCodeField.setText("");
@@ -1170,7 +1178,7 @@ public class TradePanel extends JPanel {
         previewFinish = finish;
 
         StringBuilder text = new StringBuilder();
-        text.append("✓ ").append(card.getName());
+        text.append(card.getName());
 
         BigDecimal price;
         String finishName;
@@ -1193,6 +1201,8 @@ public class TradePanel extends JPanel {
 
         text.append(String.format(java.util.Locale.ROOT, " (%s) - $%.2f [%s %s]",
                 finishName, roundedPrice, card.getSetCode(), CardCodeParser.capitalize(card.getRarity())));
+
+        if (com.cardpricer.util.SecretLair.needsLookUp(card, finish)) text.append(" — LOOK UP PRICE");
 
         cardPreviewLabel.setText(text.toString());
         cardPreviewLabel.setForeground(price.compareTo(BigDecimal.ZERO) > 0 ?
@@ -1224,11 +1234,14 @@ public class TradePanel extends JPanel {
         boolean isFoil = "F".equals(previewFinish) || "E".equals(previewFinish) || "S".equals(previewFinish);
 
         // Check if price is available, if not prompt for manual entry
-        if (("F".equals(previewFinish) || "S".equals(previewFinish)) && !previewCard.hasFoilPrice()) {
+        boolean lookUp = com.cardpricer.util.SecretLair.needsLookUp(previewCard, previewFinish);
+        if (("F".equals(previewFinish) || "S".equals(previewFinish)) && (lookUp || !previewCard.hasFoilPrice())) {
             String finishLabel = "S".equals(previewFinish) ? "surge foil" : "foil";
             BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                    String.format(java.util.Locale.ROOT, "Card '%s' has no %s price available.\nEnter manual price:",
-                            previewCard.getName(), finishLabel));
+                    lookUp ? previewCard.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
+                            : String.format(java.util.Locale.ROOT, "Card '%s' has no %s price available.\nEnter manual price:",
+                            previewCard.getName(), finishLabel)
+                            + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(previewCard, previewFinish));
             if (price == null) return;
             if (price.compareTo(BigDecimal.ZERO) <= 0) {
                 JOptionPane.showMessageDialog(getParentWindow(),
@@ -1236,10 +1249,11 @@ public class TradePanel extends JPanel {
                 return;
             }
             previewCard.setFoilPrice(price.toString());
-        } else if ("E".equals(previewFinish) && !previewCard.hasEtchedPrice()) {
+        } else if ("E".equals(previewFinish) && (lookUp || !previewCard.hasEtchedPrice())) {
             BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                    String.format(java.util.Locale.ROOT, "Card '%s' has no etched price available.\nEnter manual price:",
-                            previewCard.getName()));
+                    lookUp ? previewCard.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
+                            : String.format(java.util.Locale.ROOT, "Card '%s' has no etched price available.\nEnter manual price:",
+                            previewCard.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(previewCard, previewFinish));
             if (price == null) return;
             if (price.compareTo(BigDecimal.ZERO) <= 0) {
                 JOptionPane.showMessageDialog(getParentWindow(),
@@ -1252,7 +1266,7 @@ public class TradePanel extends JPanel {
         if (!isFoil && !previewCard.hasNormalPrice()) {
             BigDecimal price = showPriceInputDialog("Manual Price Entry",
                     String.format(java.util.Locale.ROOT, "Card '%s' has no normal price available.\nEnter manual price:",
-                            previewCard.getName()));
+                            previewCard.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(previewCard, previewFinish));
             if (price == null) return;
             if (price.compareTo(BigDecimal.ZERO) <= 0) {
                 JOptionPane.showMessageDialog(getParentWindow(),
@@ -1382,6 +1396,14 @@ public class TradePanel extends JPanel {
         int viewRow = cardTable.convertRowIndexToView(tableModel.getRowCount() - 1);
         cardTable.setRowSelectionInterval(viewRow, viewRow);
         cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
+
+        if (!batchingCards && com.cardpricer.util.SecretLair.needsLookUp(card, finishType)) showLookUpNotice(List.of(card.getName() + " — " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finishType)));
+    }
+
+    private void showLookUpNotice(List<String> names) {
+        JOptionPane.showMessageDialog(getParentWindow(),
+                com.cardpricer.util.SecretLair.LOOK_UP + "\nAdded at $0.00; edit the price in the table:\n\n" + String.join("\n", names),
+                "Look Up Price", JOptionPane.WARNING_MESSAGE);
     }
 
     private void showPasteImportDialog() {
@@ -1391,6 +1413,9 @@ public class TradePanel extends JPanel {
             batchingCards=true;
             try { for (var result:results) if (result.ok()) addFetchedCard(result.card(),result.parsed().finish,result.parsed().setCode); }
             finally { batchingCards=false; refreshSummary(); }
+            var lookUps=results.stream().filter(r -> r.ok() && com.cardpricer.util.SecretLair.needsLookUp(r.card(),r.parsed().finish))
+                    .map(r -> r.card().getName() + " — " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(r.card(),r.parsed().finish)).toList();
+            if (!lookUps.isEmpty()) showLookUpNotice(lookUps);
         });
         dlg.setVisible(true);
     }
@@ -1609,6 +1634,7 @@ public class TradePanel extends JPanel {
         editingLabel.setVisible(false);
         cancelEditButton.setVisible(false);
         paymentTypePanel.restore("credit",BigDecimal.ZERO,BigDecimal.ZERO);
+        setCheckFieldsEnabled(false);
         saveExportBtn.setText("Save & export");
         resizeEntryArea();
         tableModel.setRowCount(0);
@@ -1647,7 +1673,7 @@ public class TradePanel extends JPanel {
             JOptionPane.showMessageDialog(getParentWindow(), e.getMessage(), "Invalid trade", JOptionPane.ERROR_MESSAGE);
             return;
         }
-        if (!confirmProceedWithoutNames()) return;
+        if (!requireTradeDetails(draft)) return;
         boolean correction=editingRevision!=null;
         autosaveTimer.stop();
         try {
@@ -1956,35 +1982,40 @@ public class TradePanel extends JPanel {
     }
 
     // -------------------------------------------------------------------------
-    // Feature: Warn on missing customer/trader name
+    // Required trade information
     // -------------------------------------------------------------------------
 
     /**
-     * Checks whether customer and trader name fields are filled.
-     * If either is blank, shows a YES/NO warning dialog.
-     * Choosing NO highlights the empty field(s) with an orange border and returns false.
+     * Blocks saving until the required details are filled in, and highlights what is missing.
      *
-     * @return {@code true} if the caller should proceed; {@code false} to abort.
+     * @return {@code true} if the trade may be saved
      */
-    private boolean confirmProceedWithoutNames() {
-        List<String> missing = new ArrayList<>();
-        if (customerNameField.getText().isBlank()) missing.add("Customer Name");
-        if (traderNameField.getText().isBlank())   missing.add("Trader Name");
+    private boolean requireTradeDetails(com.cardpricer.model.TradeDraft draft) {
+        List<String> missing = missingDetails(draft);
         if (missing.isEmpty()) return true;
 
-        int result = JOptionPane.showConfirmDialog(this,
-                "The following fields are empty: " + String.join(", ", missing)
-                + "\n\nProceed anyway?",
-                "Missing Information",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE);
+        detailsExpandedOverride = true;
+        revalidate();
+        for (var required : java.util.Map.of("Team member", traderNameField, "Customer", customerNameField,
+                "Driver's license", driversLicenseField, "Check number", checkNumberField).entrySet())
+            if (missing.contains(required.getKey())) highlightEmptyField(required.getValue());
 
-        if (result == JOptionPane.YES_OPTION) return true;
-
-        // Highlight the empty fields so the user knows what to fill in
-        if (customerNameField.getText().isBlank()) highlightEmptyField(customerNameField);
-        if (traderNameField.getText().isBlank())   highlightEmptyField(traderNameField);
+        JOptionPane.showMessageDialog(getParentWindow(),
+                "Fill in before saving:\n\n" + String.join("\n", missing),
+                "Missing Information", JOptionPane.WARNING_MESSAGE);
         return false;
+    }
+
+    /** Inventory has no customer; a driver's license and check number are needed only when a check is paid. */
+    static List<String> missingDetails(com.cardpricer.model.TradeDraft draft) {
+        boolean paysCheck = "check".equals(draft.payment())
+                || "partial".equals(draft.payment()) && draft.check().signum() > 0;
+        List<String> missing = new ArrayList<>();
+        if (draft.trader().isBlank()) missing.add("Team member");
+        if (!"inventory".equals(draft.payment()) && draft.customer().isBlank()) missing.add("Customer");
+        if (paysCheck && draft.identification().isBlank()) missing.add("Driver's license");
+        if (paysCheck && draft.checkNumber().isBlank()) missing.add("Check number");
+        return missing;
     }
 
     /** Draws an orange border on {@code field} and auto-removes it when the user types. */
@@ -2056,6 +2087,7 @@ public class TradePanel extends JPanel {
         traderNameField.setText(draft.trader()); customerNameField.setText(draft.customer());
         driversLicenseField.setText(draft.identification()); checkNumberField.setText(draft.checkNumber());
         paymentTypePanel.restore(draft.payment(), draft.credit(), draft.check());
+        setCheckFieldsEnabled("check".equals(draft.payment()) || "partial".equals(draft.payment()));
         resizeEntryArea();
         for (var line : draft.lines()) {
             tableModel.addTrade(line.item(), line.condition().name(), line.valuation());

@@ -38,7 +38,8 @@ Special printing aliases apply to set-price uploads, receiving, and inventory qu
 
 - 40K collector `129★` with foil or Surge Foil selected exports as `40K 129S` (lowercase `s` in price files). Ordinary `129` and `129F` stay separate.
 - WAR collector `13★` is Japanese alternate art: `WAR 13j` for nonfoil and `WAR 13jF` for foil (lowercase `f` in price files). It never overwrites ordinary `WAR 13F`.
-- Other literal star numbers use the keyboard character `*`, for example `73★` becomes `73*`. Existing trade promo-to-base-foil mappings still apply first.
+- Exported codes never contain `*`: other star numbers drop the star, so foil `180★` becomes `180f`. If a star and a plain printing then share a code, price files keep the plain printing's price. Existing trade promo-to-base-foil mappings still apply first.
+- Secret Lair (`SLD`) foil, etched and surge prices from Scryfall are replaced with `0.00` and must be looked up by hand.
 
 Entry, name-search code lookup, and paste import accept these shortcuts as well as the original `★` and the word `star`. Saved provider identities and valuations retain the exact collector number. These aliases apply to newly generated exports; existing POS items and previously generated files are not renamed automatically.
 
