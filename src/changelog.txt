@@ -1,3 +1,6 @@
+v5.0.14
+- The card image preview now closes when you switch tabs, open a menu or dialog, or leave the app without moving the mouse.
+
 v5.0.13
 - When Scryfall has no price, or for Secret Lair foils, the Card Kingdom retail price is filled in automatically. A price is asked for only when neither has one.
 

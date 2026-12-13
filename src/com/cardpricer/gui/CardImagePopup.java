@@ -3,6 +3,10 @@ package com.cardpricer.gui;
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.AWTEventListener;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.net.URL;
 import java.util.LinkedHashMap;
@@ -23,6 +27,33 @@ public class CardImagePopup {
 
     private SwingWorker<ImageIcon, Void> loader;
     private String currentUrl;
+
+    /**
+     * Mouse movement alone cannot close the popup when something else takes over under a still
+     * pointer (a tab or menu opened by keyboard, a dialog, another application).
+     */
+    private final AWTEventListener dismisser = event -> {
+        if (dismisses(event)) hide();
+    };
+    private boolean watching;
+
+    static boolean dismisses(AWTEvent event) {
+        return switch (event.getID()) {
+            case KeyEvent.KEY_PRESSED, MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_WHEEL,
+                    WindowEvent.WINDOW_LOST_FOCUS, WindowEvent.WINDOW_DEACTIVATED,
+                    WindowEvent.WINDOW_ICONIFIED -> true;
+            default -> false;
+        };
+    }
+
+    private void watch(boolean on) {
+        if (on == watching) return;
+        watching = on;
+        if (on) Toolkit.getDefaultToolkit().addAWTEventListener(dismisser, AWTEvent.KEY_EVENT_MASK
+                | AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_WHEEL_EVENT_MASK
+                | AWTEvent.WINDOW_EVENT_MASK | AWTEvent.WINDOW_FOCUS_EVENT_MASK);
+        else Toolkit.getDefaultToolkit().removeAWTEventListener(dismisser);
+    }
 
     /** LRU image cache keyed by URL. */
     private final Map<String, ImageIcon> cache = new LinkedHashMap<>(MAX_CACHE_SIZE + 1, 0.75f, true) {
@@ -67,6 +98,7 @@ public class CardImagePopup {
 
         currentUrl = imageUrl;
         cancelLoader();
+        watch(true);
 
         ImageIcon cached = cache.get(imageUrl);
         if (cached != null) {
@@ -115,6 +147,7 @@ public class CardImagePopup {
 
     /** Hides the popup and cancels any in-progress image load. */
     public void hide() {
+        watch(false);
         currentUrl = null;
         popup.setVisible(false);
         cancelLoader();
