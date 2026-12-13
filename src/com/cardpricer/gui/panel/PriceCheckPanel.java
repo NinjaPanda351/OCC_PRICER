@@ -218,7 +218,7 @@ public final class PriceCheckPanel extends JPanel {
         var offer=rates.computePayout(currentCard.getSetCode(),currentCard.getCollectorNumber(),currentCard.getName(),value);
         marketLabel.setText(money(market));priceLabel.setText(money(value));creditLabel.setText(money(offer.creditPayout()));checkLabel.setText(money(offer.checkPayout()));
         statusLabel.setText(com.cardpricer.util.SecretLair.needsLookUp(currentCard,finish) ? "Look up price. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish)
-                : "Per card • "+conditionCombo.getSelectedItem()+" • "+finishCombo.getSelectedItem());
+                : (currentCard.isCardKingdomPrice(finish) ? "Card Kingdom price • " : "")+"Per card • "+conditionCombo.getSelectedItem()+" • "+finishCombo.getSelectedItem());
     }
 
     private static String money(BigDecimal value) { return String.format(java.util.Locale.ROOT,"$%.2f",value); }

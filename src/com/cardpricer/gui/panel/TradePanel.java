@@ -1204,6 +1204,7 @@ public class TradePanel extends JPanel {
                 finishName, roundedPrice, card.getSetCode(), CardCodeParser.capitalize(card.getRarity())));
 
         if (com.cardpricer.util.SecretLair.needsLookUp(card, finish)) text.append(" — LOOK UP PRICE");
+        else if (card.isCardKingdomPrice(finish)) text.append(" — Card Kingdom price");
 
         cardPreviewLabel.setText(text.toString());
         cardPreviewLabel.setForeground(price.compareTo(BigDecimal.ZERO) > 0 ?
@@ -1352,6 +1353,7 @@ public class TradePanel extends JPanel {
      */
     public boolean addFetchedCard(Card card, String finishType, String originalSetCode) {
         boolean isFoil = !finishType.isEmpty();
+        com.cardpricer.service.CardKingdomPrices.shared().fill(card);
 
         if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card, finishType)
                 || com.cardpricer.util.SecretLair.needsLookUp(card, finishType)) {

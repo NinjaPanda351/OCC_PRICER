@@ -328,6 +328,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
 
     private void populateTable(List<Card> cards) {
         for (Card card : cards) {
+            com.cardpricer.service.CardKingdomPrices.shared().fill(card);
             String code = card.getSetCode() + " " + com.cardpricer.util.CollectorNumberCodes.forEntry(card.getSetCode(),card.getCollectorNumber());
 
             String normalPrice = card.hasNormalPrice() ? "$" + card.getPrice() : "N/A";

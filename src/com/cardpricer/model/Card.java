@@ -35,6 +35,13 @@ public class Card {
     public String getFacesJson() { return facesJson; }
     public void setFacesJson(String value) { facesJson = value; }
     public List<String> getFinishes() { return finishes; }
+    /** Which prices were filled from Card Kingdom ("N", "F", "E"); not saved with the card. */
+    private String cardKingdomPrices = "";
+    public void markCardKingdomPrice(String kind) { cardKingdomPrices += kind; }
+    public boolean isCardKingdomPrice(String finish) {
+        String kind = "E".equals(finish) ? "E" : "F".equals(finish) || "S".equals(finish) ? "F" : "N";
+        return cardKingdomPrices.contains(kind);
+    }
     public void setFinishes(List<String> value) { finishes = List.copyOf(value); }
     public PrintingIdentity identity() { return new PrintingIdentity(providerId, mySetCode, myCollectorNumber, language); }
     public Card copy() {
@@ -42,7 +49,7 @@ public class Card {
         card.myRarity = myRarity; card.myPrice = myPrice; card.myFoilPrice = myFoilPrice;
         card.myEtchedPrice = myEtchedPrice; card.myFrameEffects = new ArrayList<>(myFrameEffects);
         card.myArtist = myArtist; card.myImageUrl = myImageUrl; card.reserved = reserved;
-        card.providerId = providerId; card.language = language; card.facesJson = facesJson; card.finishes = finishes;
+        card.providerId = providerId; card.language = language; card.facesJson = facesJson; card.finishes = finishes; card.cardKingdomPrices = cardKingdomPrices;
         card.priceObservedAt=priceObservedAt;
         return card;
     }
