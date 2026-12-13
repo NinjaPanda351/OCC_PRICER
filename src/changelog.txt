@@ -1,4 +1,5 @@
-Unreleased
+v5.0.12
+- Added Copy import name (date, MTG, team member and customer initials) to History and to the message after saving a trade.
 - Paste import and price check ask for a price when a card has none, instead of leaving it out. Secret Lair foils are asked for too.
 - A foil or etched code such as 180f finds the star printing when the plain card does not come in that finish.
 

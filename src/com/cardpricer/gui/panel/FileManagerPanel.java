@@ -79,6 +79,7 @@ public class FileManagerPanel extends JPanel {
     private JComboBox<String> historyInventoryFilter;
     private JCheckBox inventoriedCheck;
     private JButton editTradeButton;
+    private JButton importNameButton;
     private JButton revisionHistoryButton;
     private JButton histPrintBtn, histPdfBtn, historyLoadMore;
     private JButton deleteTradeButton;
@@ -705,6 +706,11 @@ public class FileManagerPanel extends JPanel {
         editTradeButton.setEnabled(false);
         editTradeButton.addActionListener(e -> editHistoryTrade());
         previewBtns.add(editTradeButton);
+        importNameButton=AppTheme.primaryButton("Copy import name");
+        importNameButton.setEnabled(false);
+        importNameButton.setToolTipText("Copies date, MTG, team member initials and customer initials");
+        importNameButton.addActionListener(e -> copyImportName());
+        previewBtns.add(importNameButton);
         revisionHistoryButton=new JButton("Revision history");
         revisionHistoryButton.setEnabled(false);
         revisionHistoryButton.addActionListener(e -> showRevisionHistory());
@@ -968,7 +974,17 @@ public class FileManagerPanel extends JPanel {
         editTradeButton.setEnabled(record!=null && !busy && (record.tradeId!=null || ready));
         revisionHistoryButton.setEnabled(record!=null && record.tradeId!=null && !busy);
         deleteTradeButton.setEnabled(record!=null && !busy);
+        importNameButton.setEnabled(record!=null);
         histPrintBtn.setEnabled(record!=null && ready && !busy);histPdfBtn.setEnabled(record!=null && ready && !busy);
+    }
+
+    private void copyImportName() {
+        TradeRecord record=selectedRecord();
+        if (record==null) return;
+        String name=com.cardpricer.util.ImportName.of(record.date.toLocalDate(),record.traderName,record.customerName);
+        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                new java.awt.datatransfer.StringSelection(name), null);
+        historyStatusLabel.setText("Copied " + name);
     }
 
     private void saveInventoryStatus() {
