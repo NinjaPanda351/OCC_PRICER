@@ -42,7 +42,11 @@ final class TradeInventoryCode {
         // with the same finish may use this alias, not two unrelated List identities.
         boolean listAlias = ("PLST".equalsIgnoreCase(a.getSetCode()) != "PLST".equalsIgnoreCase(b.getSetCode()))
                 && first.getFinishType().equals(second.getFinishType());
-        return (firstMapping.promo() || secondMapping.promo() || listAlias)
+        // A star printing and its plain number share a code once the star is dropped.
+        boolean starAlias = a.getSetCode().equalsIgnoreCase(b.getSetCode())
+                && a.getCollectorNumber().contains("★") != b.getCollectorNumber().contains("★")
+                && a.getCollectorNumber().replace("★", "").equals(b.getCollectorNumber().replace("★", ""));
+        return (firstMapping.promo() || secondMapping.promo() || listAlias || starAlias)
                 && Objects.equals(a.getName(), b.getName())
                 && Objects.equals(a.getLanguage(), b.getLanguage());
     }

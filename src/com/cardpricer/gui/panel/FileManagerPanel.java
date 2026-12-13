@@ -165,11 +165,8 @@ public class FileManagerPanel extends JPanel {
         JPanel titlePanel = AppTheme.panelHeader("Files & history",
                 "Browse CSV imports and trade history");
 
-        JButton helpBtn = new JButton("?");
-
-
-        helpBtn.setFont(helpBtn.getFont().deriveFont(Font.BOLD, 14f));
-        helpBtn.setToolTipText("Help");
+        JButton helpBtn = AppTheme.helpButton();
+        helpBtn.setToolTipText("How to use this screen");
         helpBtn.addActionListener(e ->
                 ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this),
                         HELP_TITLE, HELP_COLS, HELP_ROWS));

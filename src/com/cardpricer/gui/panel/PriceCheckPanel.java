@@ -205,7 +205,7 @@ public final class PriceCheckPanel extends JPanel {
         String finish=FINISH_CODES[finishCombo.getSelectedIndex()];
         if (!TradeEntryPresenter.hasPrice(currentCard,finish)) {
             for(var label:new JLabel[]{marketLabel,priceLabel,creditLabel,checkLabel})label.setText("N/A");
-            statusLabel.setText("No price available for this finish. Select another finish.");return;
+            statusLabel.setText("No price for this finish. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish));return;
         }
         BigDecimal market=switch(finish) {
             case "E" -> currentCard.getEtchedPriceAsBigDecimal();
@@ -217,7 +217,8 @@ public final class PriceCheckPanel extends JPanel {
         rates.refreshFromPublished();
         var offer=rates.computePayout(currentCard.getSetCode(),currentCard.getCollectorNumber(),currentCard.getName(),value);
         marketLabel.setText(money(market));priceLabel.setText(money(value));creditLabel.setText(money(offer.creditPayout()));checkLabel.setText(money(offer.checkPayout()));
-        statusLabel.setText("Per card • "+conditionCombo.getSelectedItem()+" • "+finishCombo.getSelectedItem());
+        statusLabel.setText(com.cardpricer.util.SecretLair.needsLookUp(currentCard,finish) ? "Look up price. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish)
+                : "Per card • "+conditionCombo.getSelectedItem()+" • "+finishCombo.getSelectedItem());
     }
 
     private static String money(BigDecimal value) { return String.format(java.util.Locale.ROOT,"$%.2f",value); }

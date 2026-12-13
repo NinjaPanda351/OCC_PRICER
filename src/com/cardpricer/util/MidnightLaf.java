@@ -35,6 +35,11 @@ public final class MidnightLaf extends FlatDarkLaf {
         color(defaults, "273142", "Table.gridColor", "TableHeader.separatorColor", "TableHeader.bottomSeparatorColor");
         color(defaults, "AAB8CD", "TableHeader.foreground");
         color(defaults, "35445C", "ScrollBar.thumb", "ProgressBar.background");
+        // Check boxes need a strong checked state, especially the small ones inside tables.
+        color(defaults, "7A8BA8", "CheckBox.icon.borderColor");
+        color(defaults, "4F7BD0", "CheckBox.icon.selectedBackground", "CheckBox.icon.selectedBorderColor",
+                "CheckBox.icon.focusedSelectedBackground");
+        color(defaults, "FFFFFF", "CheckBox.icon.checkmarkColor");
         color(defaults, "0D121B", "OCC.sidebar");
         color(defaults, "192230", "OCC.surface");
         color(defaults, "1D2A3D", "OCC.raisedSurface");

@@ -26,8 +26,8 @@ import java.util.regex.Pattern;
  * Modal dialog for pasting a list of card codes and bulk-importing them into
  * the trade table.
  *
- * <p>Phase 1 — input: user pastes codes; a live preview list shows ✓ valid /
- * ✗ invalid lines with zero API calls.  The "Import N Cards" button is enabled
+ * <p>Phase 1 — input: user pastes codes; a live preview list shows OK /
+ * Error lines with zero API calls.  The "Import N Cards" button is enabled
  * only when at least one valid code is present.
  *
  * <p>Phase 2 — lookup: a {@link SwingWorker} resolves each card.  If the
@@ -299,12 +299,12 @@ public class PasteImportDialog extends JDialog {
                             : first.setCode.toUpperCase() + " " + first.collectorNumber;
                     String display = (qty > 1 ? qty + "\u00d7 " : "") + setDisplay
                             + "  \u2192  " + finishDisplay;
-                    previewModel.addElement(new ListItem("\u2713 " + display, true));
+                    previewModel.addElement(new ListItem("OK  " + display, true));
                     validCodes.addAll(codes);
                     valid += qty;
                 } else {
                     previewModel.addElement(new ListItem(
-                            "\u2717 \"" + trimmed + "\"   cannot parse", false));
+                            "Error  \"" + trimmed + "\"   cannot parse", false));
                     invalid++;
                 }
             } else {
@@ -317,12 +317,12 @@ public class PasteImportDialog extends JDialog {
                         default  -> "normal";
                     };
                     previewModel.addElement(new ListItem(
-                            "\u2713 " + trimmed + "   \u2192  " + finishDisplay, true));
+                            "OK  " + trimmed + "   \u2192  " + finishDisplay, true));
                     validCodes.add(parsed);
                     valid++;
                 } else {
                     previewModel.addElement(new ListItem(
-                            "\u2717 \"" + trimmed + "\"   cannot parse", false));
+                            "Error  \"" + trimmed + "\"   cannot parse", false));
                     invalid++;
                 }
             }
@@ -407,7 +407,7 @@ public class PasteImportDialog extends JDialog {
                     java.util.Optional<Card> hit =
                             catalog.lookup(parsed.setCode, parsed.collectorNumber);
                     if (hit.isPresent()) {
-                        FetchedResult r = new FetchedResult(parsed, hit.get(), hasPrice(hit.get(),parsed.finish) ? null : "No price for selected finish");
+                        FetchedResult r = new FetchedResult(parsed, hit.get(), hasPrice(hit.get(),parsed.finish) ? null : noPrice(hit.get(),parsed.finish));
                         allResults.add(r);
                         publish(r);
                         lastWasApiCall = false;
@@ -416,7 +416,7 @@ public class PasteImportDialog extends JDialog {
                         try {
                             Card card = apiService.fetchCard(
                                     parsed.setCode, parsed.collectorNumber);
-                            FetchedResult r = new FetchedResult(parsed, card, hasPrice(card,parsed.finish) ? null : "No price for selected finish");
+                            FetchedResult r = new FetchedResult(parsed, card, hasPrice(card,parsed.finish) ? null : noPrice(card,parsed.finish));
                             allResults.add(r);
                             publish(r);
                         } catch (Exception e) {
@@ -438,14 +438,14 @@ public class PasteImportDialog extends JDialog {
                     if (result.ok()) {
                         BigDecimal price = getDisplayPrice(result);
                         String finishTag = finishTag(result.parsed().finish);
-                        label = "\u2713 " + result.card().getName()
+                        label = "OK  " + result.card().getName()
                                 + finishTag
                                 + "   $" + String.format("%.2f", price);
                         resultModel.addElement(new ListItem(label, true));
                     } else {
                         String code = result.parsed().setCode
                                 + " " + result.parsed().collectorNumber;
-                        label = "\u2717 " + code + " \u2014 "
+                        label = "Error  " + code + " \u2014 "
                                 + (result.errorMsg() != null ? result.errorMsg() : "fetch failed");
                         resultModel.addElement(new ListItem(label, false));
                     }
@@ -488,6 +488,10 @@ public class PasteImportDialog extends JDialog {
 
     private static boolean hasPrice(Card card,String finish) {
         return switch (finish) { case "E" -> card.hasEtchedPrice(); case "F","S" -> card.hasFoilPrice(); default -> card.hasNormalPrice(); };
+    }
+
+    private static String noPrice(Card card,String finish) {
+        return "No price for selected finish. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card,finish);
     }
 
     private static BigDecimal getDisplayPrice(FetchedResult r) {

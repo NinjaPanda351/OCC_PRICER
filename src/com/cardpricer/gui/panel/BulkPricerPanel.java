@@ -35,7 +35,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
         {"Search box",      "Filter the set list by name"},
         {"Refresh sets",    "Check Scryfall for new sets now; the list also updates daily."},
         {"Card selection",  "Excludes digital/Alchemy/Arena, oversized, Heroes of the Realm, HasCon, promo/token sets, and memorabilia."},
-        {"Upload codes",    "40K surge uses s; WAR Japanese art uses j (jf for foil); other stars use *. Ordinary and special printings stay separate."},
+        {"Upload codes",    "40K surge uses s; WAR Japanese art uses j (jf for foil); other stars are dropped. Ordinary and special printings stay separate."},
         {"Check / uncheck", "Select which sets to fetch prices for"},
         {"Select All",      "Check all currently visible sets"},
         {"Deselect All",    "Uncheck all currently visible sets"},
@@ -108,11 +108,8 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
     private JPanel createHeaderPanel() {
         JPanel titlePanel = AppTheme.panelHeader("Set pricer", "Price entire sets and prepare your next export.");
 
-        JButton helpBtn = new JButton("?");
-
-
-        helpBtn.setFont(helpBtn.getFont().deriveFont(Font.BOLD, 14f));
-        helpBtn.setToolTipText("Help");
+        JButton helpBtn = AppTheme.helpButton();
+        helpBtn.setToolTipText("How to use this screen");
         helpBtn.addActionListener(e ->
                 ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this),
                         HELP_TITLE, HELP_COLS, HELP_ROWS));
@@ -612,7 +609,12 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
                         allCardEntries.addAll(CsvExportService.flattenCards(cards));
                     }
 
-                    publish("✓ " + setCode + " - Success (" + cards.size() + " cards)");
+                    publish("OK  " + setCode + " - Success (" + cards.size() + " cards)");
+                    if (cards.stream().anyMatch(c -> com.cardpricer.util.SecretLair.needsLookUp(c, "F")
+                            || com.cardpricer.util.SecretLair.needsLookUp(c, "E"))) {
+                        lookUpNeeded = true;
+                        publish("! " + setCode + " - foils exported at 0.00. " + com.cardpricer.util.SecretLair.LOOK_UP);
+                    }
                     successCount++;
 
                     if (current < sets.size()) {
@@ -620,7 +622,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
                     }
 
                 } catch (Exception e) {
-                    publish("✗ " + setCode + " - Failed: " + e.getMessage());
+                    publish("FAILED  " + setCode + " - Failed: " + e.getMessage());
                     failureCount++;
                     e.printStackTrace();
                 }
@@ -636,6 +638,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
 
 
         private java.nio.file.Path runDirectory;
+        private volatile boolean lookUpNeeded;
 
         private void createCombinedFiles() throws Exception {
             java.io.File combinedFileDir = runDirectory.resolve("combined").toFile();
@@ -724,7 +727,9 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
                         "Fetch complete!\n\n" +
                                 "Successful: " + successCount + "\n" +
                                 "Failed: " + failureCount + "\n" +
-                                "Total entries: " + allCardEntries.size(),
+                                "Total entries: " + allCardEntries.size()
+                                + (lookUpNeeded ? "\n\nSecret Lair foils are 0.00 in the files.\n"
+                                        + com.cardpricer.util.SecretLair.LOOK_UP : ""),
                         "Bulk Fetch Complete",
                         JOptionPane.INFORMATION_MESSAGE);
             }

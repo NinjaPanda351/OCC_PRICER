@@ -12,7 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Writes catalog exports and invoices to UTF-8 CSV files. */
 public class CsvExportService {
@@ -46,13 +49,20 @@ public class CsvExportService {
 
     public static List<CardEntry> flattenCards(List<Card> cards) {
         List<CardEntry> entries = new ArrayList<>();
+        Set<CardEntry> starEntries = new HashSet<>();
         for (Card card : cards) {
+            int first = entries.size();
             if (card.hasNormalPrice()) entries.add(new CardEntry(card, false));
             if (card.hasFoilPrice()) entries.add(new CardEntry(card, true));
             if (card.hasEtchedPrice()) entries.add(new CardEntry(
                     CollectorNumberCodes.inventoryCode(card.getSetCode(),card.getCollectorNumber(),"e"),
                     card.getName(),card.getEtchedPriceAsBigDecimal(),card.getRarity(),card.getArtist()));
+            if (card.getCollectorNumber().contains("★")) starEntries.addAll(entries.subList(first, entries.size()));
         }
+        // A star printing that shares a plain printing's code must not overwrite that price.
+        Set<String> plainCodes = entries.stream().filter(entry -> !starEntries.contains(entry))
+                .map(CardEntry::getSetCollectorCode).collect(Collectors.toSet());
+        entries.removeIf(entry -> starEntries.contains(entry) && plainCodes.contains(entry.getSetCollectorCode()));
         return entries;
     }
 

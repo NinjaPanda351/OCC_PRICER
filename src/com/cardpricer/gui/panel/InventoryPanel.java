@@ -75,11 +75,8 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
         // Title section
         JPanel titlePanel = AppTheme.panelHeader("Inventory", "Update stock quantities for each printing and finish.");
 
-        JButton helpBtn = new JButton("?");
-
-
-        helpBtn.setFont(helpBtn.getFont().deriveFont(Font.BOLD, 14f));
-        helpBtn.setToolTipText("Help");
+        JButton helpBtn = AppTheme.helpButton();
+        helpBtn.setToolTipText("How to use this screen");
         helpBtn.addActionListener(e ->
                 ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this),
                         HELP_TITLE, HELP_COLS, HELP_ROWS));
@@ -334,7 +331,8 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             String code = card.getSetCode() + " " + com.cardpricer.util.CollectorNumberCodes.forEntry(card.getSetCode(),card.getCollectorNumber());
 
             String normalPrice = card.hasNormalPrice() ? "$" + card.getPrice() : "N/A";
-            String foilPrice = card.hasFoilPrice() ? "$" + card.getFoilPrice() : "N/A";
+            String foilPrice = com.cardpricer.util.SecretLair.needsLookUp(card, "F") ? "LOOK UP"
+                    : card.hasFoilPrice() ? "$" + card.getFoilPrice() : "N/A";
 
             tableModel.addRow(new Object[]{
                     code,
@@ -343,7 +341,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
                     foilPrice,
                     0, // Normal quantity default
                     0,  // Foil quantity default
-                    card.hasEtchedPrice() ? "$"+card.getEtchedPrice() : "N/A",
+                    com.cardpricer.util.SecretLair.needsLookUp(card, "E") ? "LOOK UP" : card.hasEtchedPrice() ? "$"+card.getEtchedPrice() : "N/A",
                     0
             });
 
