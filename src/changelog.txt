@@ -1,3 +1,6 @@
+v5.0.13
+- When Scryfall has no price, or for Secret Lair foils, the Card Kingdom retail price is filled in automatically. A price is asked for only when neither has one.
+
 v5.0.12
 - Added Copy import name (date, MTG, team member and customer initials) to History and to the message after saving a trade.
 - Paste import and price check ask for a price when a card has none, instead of leaving it out. Secret Lair foils are asked for too.

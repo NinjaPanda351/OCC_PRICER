@@ -29,6 +29,22 @@ class CardKingdomPricesTest {
     }
 
     @Test
+    void fillsOnlyMissingAndSecretLairPrices() {
+        var prices = new CardKingdomPrices(directory.resolve("ck.tsv"));
+        prices.use(new CardKingdomPrices.PriceList("2026-12-12", java.util.Map.of("a|N", "24.99", "a|F", "29.99")));
+        Card lair = new Card("Super State", "SLD", "2081");
+        lair.setProviderId("a");
+        lair.setFinishes(java.util.List.of("nonfoil", "foil"));
+        lair.setPrice("22.90");
+        lair.setFoilPrice("0.00");
+        prices.fill(lair);
+        assertEquals("29.99", lair.getFoilPrice());
+        assertEquals("22.90", lair.getPrice());
+        assertTrue(lair.copy().isCardKingdomPrice("F"));
+        assertFalse(lair.isCardKingdomPrice(""));
+    }
+
+    @Test
     void saysWhenPricesAreUnavailable() {
         var prices = new CardKingdomPrices(directory.resolve("missing.tsv"));
         assertEquals("Card Kingdom prices are unavailable.",

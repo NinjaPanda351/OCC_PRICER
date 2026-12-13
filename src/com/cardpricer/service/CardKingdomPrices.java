@@ -3,6 +3,7 @@ package com.cardpricer.service;
 import com.cardpricer.model.Card;
 import com.cardpricer.util.AppDataDirectory;
 import com.cardpricer.util.AtomicFiles;
+import com.cardpricer.util.SecretLair;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
@@ -21,8 +22,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Card Kingdom retail prices, shown only as a suggestion where a person has to enter a price.
- * Nothing here changes a card's price. The list is downloaded at most about once a day and
+ * Card Kingdom retail prices, used where Scryfall has none or its price is not trusted
+ * (Secret Lair foils). A price Scryfall does have is never replaced. The list is downloaded at most about once a day and
  * cached; the lookup never blocks the caller.
  */
 public final class CardKingdomPrices {
@@ -63,6 +64,36 @@ public final class CardKingdomPrices {
         }, "card-kingdom-prices");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    /**
+     * Gives the card a Card Kingdom price for each of its finishes that has none,
+     * including zeroed Secret Lair foils. Does nothing until the list has loaded.
+     */
+    public Card fill(Card card) {
+        PriceList current = list;
+        if (current == null || card == null) return card;
+        for (String finish : new String[]{"", "F", "E"}) {
+            boolean zeroed = SecretLair.needsLookUp(card, finish);
+            boolean missing = switch (finish) {
+                case "F" -> !card.hasFoilPrice() && card.getFinishes().contains("foil");
+                case "E" -> !card.hasEtchedPrice() && card.getFinishes().contains("etched");
+                default -> !card.hasNormalPrice() && card.getFinishes().contains("nonfoil");
+            };
+            String price = current.prices().get(key(card.getProviderId(), finish));
+            if (price == null || !zeroed && !missing) continue;
+            switch (finish) {
+                case "F" -> card.setFoilPrice(price);
+                case "E" -> card.setEtchedPrice(price);
+                default -> card.setPrice(price);
+            }
+            card.markCardKingdomPrice(finish.isEmpty() ? "N" : finish);
+        }
+        return card;
+    }
+
+    void use(PriceList prices) {
+        list = prices;
     }
 
     /** One line of text for a price prompt. */

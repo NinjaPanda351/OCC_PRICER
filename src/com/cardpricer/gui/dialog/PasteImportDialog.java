@@ -419,6 +419,7 @@ public class PasteImportDialog extends JDialog {
                                 try { return apiService.fetchCard(parsed.setCode, number); }
                                 catch (Exception e) { return null; }
                             }));
+                    com.cardpricer.service.CardKingdomPrices.shared().fill(card);
                     // A card without a price is still imported; the trade screen asks for it.
                     FetchedResult r = new FetchedResult(parsed, card, card == null ? error : null);
                     allResults.add(r);

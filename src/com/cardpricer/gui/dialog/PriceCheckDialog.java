@@ -286,6 +286,7 @@ public class PriceCheckDialog extends JDialog {
     // -----------------------------------------------------------------------
 
     private void onCardFetched(Card card, String initialFinish) {
+        com.cardpricer.service.CardKingdomPrices.shared().fill(card);
         nameLabel.setText(card.getName());
 
         String rarity = card.getRarity() != null

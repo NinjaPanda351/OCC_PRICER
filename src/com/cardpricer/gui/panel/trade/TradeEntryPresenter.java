@@ -29,7 +29,7 @@ public final class TradeEntryPresenter implements AutoCloseable {
         pending.whenComplete((card,error)->SwingUtilities.invokeLater(()-> {
             if(request!=generation) return;
             delivered=true;
-            if(error==null) this.success.accept(card);else this.failure.accept(cause(error));
+            if(error==null) this.success.accept(CardKingdomPrices.shared().fill(card));else this.failure.accept(cause(error));
         }));
     }
     public static boolean hasPrice(Card card,String finish) {

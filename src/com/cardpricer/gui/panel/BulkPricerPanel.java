@@ -601,6 +601,10 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
                     // Snapshot the provider identity so a refresh cannot change the export.
                     String apiSetCode = apiSetCodes.get(setCode);
                     List<Card> cards = apiService.fetchCardsFromSet(apiSetCode);
+                    cards.forEach(com.cardpricer.service.CardKingdomPrices.shared()::fill);
+                    long filled = cards.stream().filter(c -> c.isCardKingdomPrice("") || c.isCardKingdomPrice("F")
+                            || c.isCardKingdomPrice("E")).count();
+                    if (filled > 0) publish(setCode + " - " + filled + " cards use a Card Kingdom price");
 
                     String filename = setCode.toUpperCase() + "_prices.csv";
                     new CsvExportService(runDirectory).exportCardsToCsv(cards, filename, format);
@@ -728,7 +732,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
                                 "Successful: " + successCount + "\n" +
                                 "Failed: " + failureCount + "\n" +
                                 "Total entries: " + allCardEntries.size()
-                                + (lookUpNeeded ? "\n\nSecret Lair foils are 0.00 in the files.\n"
+                                + (lookUpNeeded ? "\n\nSome Secret Lair foils are 0.00 in the files.\n"
                                         + com.cardpricer.util.SecretLair.LOOK_UP : ""),
                         "Bulk Fetch Complete",
                         JOptionPane.INFORMATION_MESSAGE);
