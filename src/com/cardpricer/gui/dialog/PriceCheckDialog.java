@@ -17,7 +17,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.math.BigDecimal;
 import java.util.concurrent.CancellationException;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 
 /**
  * Non-modal singleton dialog for instant price and buy-offer lookup.
@@ -35,7 +35,7 @@ public class PriceCheckDialog extends JDialog {
     private final BuyRateService buyRateService;
 
     private Card currentCard;
-    private BiConsumer<Card, String> onAddCallback;
+    private BiPredicate<Card, String> onAddCallback;
     private Timer debounceTimer;
     private SwingWorker<?, ?> activeWorker;
 
@@ -55,7 +55,7 @@ public class PriceCheckDialog extends JDialog {
     private JButton addButton;
     private JLabel statusLabel;
 
-    private PriceCheckDialog(Window owner, BiConsumer<Card, String> onAddToTrade) {
+    private PriceCheckDialog(Window owner, BiPredicate<Card, String> onAddToTrade) {
         super(owner, "Quick Price Check", ModalityType.MODELESS);
         this.onAddCallback = onAddToTrade;
         this.apiService = new ScryfallApiService();
@@ -82,7 +82,7 @@ public class PriceCheckDialog extends JDialog {
      *                     receives the {@link Card} and the finish code
      *                     ({@code ""} normal, {@code "F"} foil, {@code "E"} etched)
      */
-    public static void show(Window owner, BiConsumer<Card, String> onAddToTrade) {
+    public static void show(Window owner, BiPredicate<Card, String> onAddToTrade) {
         if (INSTANCE != null && INSTANCE.isVisible()) {
             INSTANCE.onAddCallback = onAddToTrade;
             INSTANCE.inputField.setText("");
@@ -243,7 +243,16 @@ public class PriceCheckDialog extends JDialog {
             @Override
             protected Card doInBackground() throws Exception {
                 if (parsed != null) {
-                    return apiService.fetchCard(parsed.setCode, parsed.collectorNumber);
+                    Card plain = null;
+                    Exception failure = null;
+                    try { plain = apiService.fetchCard(parsed.setCode, parsed.collectorNumber); }
+                    catch (Exception e) { failure = e; }
+                    Card card = com.cardpricer.service.CardSearchService.preferStar(plain, parsed, number -> {
+                        try { return apiService.fetchCard(parsed.setCode, number); }
+                        catch (Exception e) { return null; }
+                    });
+                    if (card == null) throw failure;
+                    return card;
                 } else {
                     String encoded = java.net.URLEncoder.encode(input, "UTF-8");
                     String url = "https://api.scryfall.com/cards/named?fuzzy=" + encoded;
@@ -372,7 +381,7 @@ public class PriceCheckDialog extends JDialog {
             finish = "";
         }
 
-        onAddCallback.accept(currentCard, finish);
+        if (!onAddCallback.test(currentCard, finish)) return;
 
         statusLabel.setText("Added");
         statusLabel.setForeground(AppTheme.SUCCESS);

@@ -54,7 +54,42 @@ public final class CardSearchService {
         return new Result(List.of(),0,false,null);
     }
 
+    /** Like {@link #lookupExact}, but "180f" also finds a foil that only exists as 180★. */
     public CompletableFuture<Card> lookup(ParsedCode parsed) {
+        String set=parsed.setCode,number=parsed.collectorNumber,finish=parsed.finish;
+        var exact=lookupExact(parsed);
+        if(!mayBeStar(number,finish)) return exact;
+        return exact.handle((card,error)-> {
+            if(error==null && !lacks(card,finish)) return exact;
+            return lookupExact(new ParsedCode(set,number+"★",finish))
+                    .handle((star,starError)->starError==null && !lacks(star,finish) ? CompletableFuture.completedFuture(star) : exact)
+                    .thenCompose(chosen->chosen);
+        }).thenCompose(chosen->chosen);
+    }
+
+    /**
+     * The same rule for callers that fetch on their own thread.
+     *
+     * @param plain the card found under the typed number, or {@code null} if there is none
+     * @param find  looks up another collector number in the same set, returning {@code null} if absent
+     */
+    public static Card preferStar(Card plain,ParsedCode code,java.util.function.Function<String,Card> find) {
+        if(!mayBeStar(code.collectorNumber,code.finish) || plain!=null && !lacks(plain,code.finish)) return plain;
+        Card star=find.apply(code.collectorNumber+"★");
+        return star!=null && !lacks(star,code.finish) ? star : plain;
+    }
+
+    private static boolean mayBeStar(String number,String finish) {
+        return number.matches("\\d+") && ("F".equals(finish) || "E".equals(finish));
+    }
+
+    /** Whether this printing does not come in the finish; a missing price alone does not count. */
+    private static boolean lacks(Card card,String finish) {
+        if(card.getFinishes().isEmpty()) return !hasPrice(card,finish);
+        return !card.getFinishes().contains("E".equals(finish) ? "etched" : "foil");
+    }
+
+    private CompletableFuture<Card> lookupExact(ParsedCode parsed) {
         // Capture mutable ParsedCode fields before dispatching.
         var code=new Code(VintageUtil.resolveSetAlias(parsed.setCode).toLowerCase(Locale.ROOT),parsed.collectorNumber,catalog.generation());
         String finish=parsed.finish;

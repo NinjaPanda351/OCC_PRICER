@@ -972,7 +972,8 @@ public class TradePanel extends JPanel {
         JPanel panel = new JPanel(new BorderLayout(0, 8));
         panel.add(new JLabel("<html>" + message.replace("\n", "<br>") + "</html>"), BorderLayout.NORTH);
         panel.add(field, BorderLayout.CENTER);
-        int result = JOptionPane.showConfirmDialog(getParentWindow(), panel,
+        Window active = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        int result = JOptionPane.showConfirmDialog(active != null ? active : getParentWindow(), panel,
                 title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         return result == JOptionPane.OK_OPTION ? field.getValue() : null;
     }
@@ -1340,27 +1341,26 @@ public class TradePanel extends JPanel {
      * high-value prompts, undo tracking, and code-field clearing since those
      * belong to the manual-entry flow.
      *
-     * <p>Silently skips if the chosen finish has no price available.
+     * <p>Asks for a price when the chosen finish has none.
      *
      * @param card            fetched card data
      * @param finishType      finish code: {@code ""} normal, {@code "F"} foil,
      *                        {@code "E"} etched, {@code "S"} surge foil
      * @param originalSetCode original set code as entered (e.g. {@code "plst"} for
      *                        PLST display, or {@code card.getSetCode()} otherwise)
+     * @return {@code false} if no price was entered, so the card was not added
      */
-    public void addFetchedCard(Card card, String finishType, String originalSetCode) {
+    public boolean addFetchedCard(Card card, String finishType, String originalSetCode) {
         boolean isFoil = !finishType.isEmpty();
 
-        // Skip silently if the chosen finish has no price
-        boolean hasPrice;
-        if ("F".equals(finishType) || "S".equals(finishType)) {
-            hasPrice = card.hasFoilPrice();
-        } else if ("E".equals(finishType)) {
-            hasPrice = card.hasEtchedPrice();
-        } else {
-            hasPrice = card.hasNormalPrice();
+        if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card, finishType)
+                || com.cardpricer.util.SecretLair.needsLookUp(card, finishType)) {
+            BigDecimal price = priceAsker.apply(card, finishType);
+            if (price == null || price.signum() <= 0) return false;
+            if ("E".equals(finishType)) card.setEtchedPrice(price.toString());
+            else if (isFoil) card.setFoilPrice(price.toString());
+            else card.setPrice(price.toString());
         }
-        if (!hasPrice) return;
 
         TradeItem item = new TradeItem(card, isFoil, 1, finishType);
 
@@ -1396,14 +1396,20 @@ public class TradePanel extends JPanel {
         int viewRow = cardTable.convertRowIndexToView(tableModel.getRowCount() - 1);
         cardTable.setRowSelectionInterval(viewRow, viewRow);
         cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
-
-        if (!batchingCards && com.cardpricer.util.SecretLair.needsLookUp(card, finishType)) showLookUpNotice(List.of(card.getName() + " — " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finishType)));
+        return true;
     }
 
-    private void showLookUpNotice(List<String> names) {
-        JOptionPane.showMessageDialog(getParentWindow(),
-                com.cardpricer.util.SecretLair.LOOK_UP + "\nAdded at $0.00; edit the price in the table:\n\n" + String.join("\n", names),
-                "Look Up Price", JOptionPane.WARNING_MESSAGE);
+    /** Asks for the price of an imported or price-checked card; replaced in tests. */
+    java.util.function.BiFunction<Card, String, BigDecimal> priceAsker = this::askForPrice;
+
+    private BigDecimal askForPrice(Card card, String finish) {
+        String finishName = switch (finish) { case "F" -> "foil"; case "E" -> "etched"; case "S" -> "surge foil"; default -> "normal"; };
+        String reason = com.cardpricer.util.SecretLair.needsLookUp(card, finish)
+                ? com.cardpricer.util.SecretLair.LOOK_UP : "No price is listed.";
+        return showPriceInputDialog("Price Needed", card.getName() + " (" + finishName + ", "
+                + card.getSetCode() + " " + card.getCollectorNumber() + ")\n" + reason + "\n"
+                + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finish)
+                + "\nEnter price, or Cancel to leave this card out:");
     }
 
     private void showPasteImportDialog() {
@@ -1411,11 +1417,12 @@ public class TradePanel extends JPanel {
         PasteImportDialog dlg=new PasteImportDialog(SwingUtilities.getWindowAncestor(this),apiService,results -> {
             if (generation!=draftGeneration) return;
             batchingCards=true;
-            try { for (var result:results) if (result.ok()) addFetchedCard(result.card(),result.parsed().finish,result.parsed().setCode); }
+            List<String> leftOut=new ArrayList<>();
+            try { for (var result:results) if (result.ok() && !addFetchedCard(result.card(),result.parsed().finish,result.parsed().setCode))
+                leftOut.add(result.card().getName()); }
             finally { batchingCards=false; refreshSummary(); }
-            var lookUps=results.stream().filter(r -> r.ok() && com.cardpricer.util.SecretLair.needsLookUp(r.card(),r.parsed().finish))
-                    .map(r -> r.card().getName() + " — " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(r.card(),r.parsed().finish)).toList();
-            if (!lookUps.isEmpty()) showLookUpNotice(lookUps);
+            if (!leftOut.isEmpty()) JOptionPane.showMessageDialog(getParentWindow(),
+                    "Not added, no price entered:\n\n" + String.join("\n", leftOut), "Cards Left Out", JOptionPane.WARNING_MESSAGE);
         });
         dlg.setVisible(true);
     }
