@@ -1,3 +1,6 @@
+v5.0.16
+- Escape now cancels every dialog and prompt, as it does on the card search screen.
+
 v5.0.15
 - The F2 card search now fills the screen, with List, Tiles, Large tiles and Gallery views, card images, a preview with finish buttons, and alternating row colors. Middle-click moves to the next page of printings.
 - F2 search understands a set with part of a name, such as "3ed light bo" for Revised Lightning Bolt.
