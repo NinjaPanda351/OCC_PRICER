@@ -8,7 +8,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -20,8 +20,6 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: ./build.ps1 -Version $env:GITHUB_REF_NAME.Substring(1)
-      - if: runner.os == 'macOS'
-        run: bash ./build.sh "${GITHUB_REF_NAME#v}"
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ runner.os }}
@@ -41,5 +39,6 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           files: release/*
-          draft: true
+          draft: false
+          make_latest: true
           generate_release_notes: true

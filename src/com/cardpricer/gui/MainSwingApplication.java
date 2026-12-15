@@ -84,6 +84,7 @@ public class MainSwingApplication {
 
         // 2) Apply shared spacing and typography defaults
         AppTheme.applyFlatLafTweaks();
+        EscapeClosesDialogs.install();
 
         // 3) Always start Swing on the EDT
         SwingUtilities.invokeLater(() -> new MainSwingApplication().start());
