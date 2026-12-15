@@ -40,6 +40,29 @@ class WorkflowRegressionTest {
             assertNotEquals(item.getLineId(),copy.getLineId());assertEquals(new BigDecimal("8.00"),model.priceAt(model.indexOf(item.getLineId())));
         });
     }
+    @Test void rateAndFinishCanBeEditedPerCard() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            var model=new TradeTableModel(); Card card=new Card("Card","TST","1");
+            card.setRarity("rare");card.setPrice("10");card.setFoilPrice("30");
+            var item=new TradeItem(card,false,1,"");model.addTrade(item,"NM",new BigDecimal("10.00"));
+            java.util.function.BiFunction<TradeItem,BigDecimal,com.cardpricer.service.BuyRateService.PayoutResult> rules=(i,v)->
+                    new com.cardpricer.service.BuyRateService.PayoutResult(v.multiply(i.hasRateOverride() ? i.getCreditRateOverride() : new BigDecimal("0.50")),
+                            v.multiply(i.hasRateOverride() ? i.getCheckRateOverride() : new BigDecimal("0.40")),
+                            i.hasRateOverride() ? i.getCreditRateOverride() : new BigDecimal("0.50"),
+                            i.hasRateOverride() ? i.getCheckRateOverride() : new BigDecimal("0.40"),false);
+            assertEquals("50% / 40%",model.summary(rules)==null ? "" : model.getValueAt(0,7));
+            model.setValueAt("80/60",0,7);model.summary(rules);
+            assertEquals("80% / 60% ✎",model.getValueAt(0,7));assertEquals("80/60",model.editableRate(0));
+            model.setValueAt("75",0,7);assertEquals(new BigDecimal("0.7500"),item.getCheckRateOverride());
+            model.setValueAt("auto",0,7);assertFalse(item.hasRateOverride());assertTrue(item.isRateReset());
+            assertThrows(IllegalArgumentException.class,()->model.setValueAt("150",0,7));
+            assertNull(TradeTableModel.parseRates("0"));assertNull(TradeTableModel.parseRates("1/2/3"));assertNull(TradeTableModel.parseRates("abc"));
+
+            model.setValueAt("Foil",0,8);
+            assertEquals("F",item.getFinishType());assertEquals(new BigDecimal("30.00"),model.priceAt(0));assertEquals("Foil",model.getValueAt(0,8));
+            model.setValueAt("Normal",0,8);assertEquals(new BigDecimal("10.00"),model.priceAt(0));assertEquals("",item.getFinishType());
+        });
+    }
     @Test void splitInputsSurviveQuoteRefresh() throws Exception {
         SwingUtilities.invokeAndWait(()->{
             var panel=new PaymentTypePanel(()->{});

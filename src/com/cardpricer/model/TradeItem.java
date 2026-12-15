@@ -18,6 +18,23 @@ public class TradeItem {
     }
     public java.util.UUID getLineId() { return lineId; }
     public void setLineId(java.util.UUID id) { lineId = java.util.Objects.requireNonNull(id); }
+    private BigDecimal creditRateOverride, checkRateOverride;
+    private boolean rateReset;
+    /** Credit rate typed for this card, or {@code null} to use the buy-rate rules. */
+    public BigDecimal getCreditRateOverride() { return creditRateOverride; }
+    /** Check rate typed for this card, or {@code null} to use the buy-rate rules. */
+    public BigDecimal getCheckRateOverride() { return checkRateOverride; }
+    public boolean hasRateOverride() { return creditRateOverride!=null && checkRateOverride!=null; }
+    /** True after the person cleared a custom rate, so a saved rate is no longer reused for this line. */
+    public boolean isRateReset() { return rateReset; }
+    /** Pays this card at the given rates, each in (0, 1], instead of the buy-rate rules. */
+    public void setRateOverride(BigDecimal credit,BigDecimal check) {
+        new BuyRateRule(BigDecimal.ZERO,credit,check); // validates both rates
+        creditRateOverride=credit;checkRateOverride=check;rateReset=false;
+    }
+    /** Returns this card to the rates from the buy-rate rules. */
+    public void resetRate() { creditRateOverride=null;checkRateOverride=null;rateReset=true; }
+
     private Card myCard;
     private boolean myIsFoil;
     /** Raw finish code: "F" (foil), "E" (etched), "S" (surge foil), or "" (normal). */
@@ -94,6 +111,22 @@ public class TradeItem {
             throw new IllegalArgumentException("Quantity must be at least 1");
         }
         this.myQuantity = theQuantity;
+    }
+
+    /**
+     * Changes the finish and re-reads the unit price from the card's price for that finish. A price typed for the
+     * previous finish no longer applies, so it is dropped.
+     *
+     * @param finishType "F", "E", "S" or ""
+     */
+    public void setFinish(final String finishType) {
+        String code = Finish.fromCode(finishType == null ? "" : finishType).code();
+        myFinishType = code;
+        myIsFoil = !code.isEmpty();
+        myUnitPrice = "E".equals(code) ? myCard.getEtchedPriceAsBigDecimal()
+                : code.isEmpty() ? myCard.getPriceAsBigDecimal() : myCard.getFoilPriceAsBigDecimal();
+        manualCondition = null;
+        manualPrice = null;
     }
 
     /** Returns the per-unit price for this trade item. */

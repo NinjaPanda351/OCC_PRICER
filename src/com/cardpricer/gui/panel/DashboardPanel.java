@@ -108,9 +108,9 @@ public final class DashboardPanel extends JPanel {
         copy.add(heading); copy.add(Box.createVerticalStrut(8));
         JLabel sub = AppTheme.mutedLabel(subtitle); sub.setAlignmentX(Component.LEFT_ALIGNMENT); copy.add(sub);
         copy.add(Box.createVerticalStrut(6));
-        JLabel text = AppTheme.mutedLabel("<html>" + description + "</html>");
-        text.setPreferredSize(new Dimension(180, 40));
-        text.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        // Wrapped descriptions need as much height as their text; a fixed 40px cut the last line off.
+        JLabel text = AppTheme.mutedLabel("<html><div style='width:" + com.formdev.flatlaf.util.UIScale.scale(170) + "px'>" + description + "</div></html>");
+        text.setPreferredSize(new Dimension(com.formdev.flatlaf.util.UIScale.scale(180), text.getPreferredSize().height + 6));
         text.setAlignmentX(Component.LEFT_ALIGNMENT); copy.add(text);
         panel.add(copy, BorderLayout.CENTER);
         return panel;

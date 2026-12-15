@@ -49,13 +49,7 @@ final class HistoryPageQuery {
                 +" AND NOT EXISTS(SELECT 1 FROM deleted_trade_files d WHERE d.name=h.filename)";
         if(!filter.payment().equalsIgnoreCase("All")) { where+=" AND instr(h.payment,?)>0";args.add(filter.payment().toLowerCase(Locale.ROOT)); }
         if(filter.inventory()!=0) { where+=" AND "+status+"=?";args.add(filter.inventory()==2 ? 1 : 0); }
-        String query=filter.query().toLowerCase(Locale.ROOT);
-        if(!query.isBlank()) {
-            if(query.codePointCount(0,query.length())>=3) {
-                where+=" AND h.source IN (SELECT e.source FROM history_search JOIN history_entries e ON e.rowid=history_search.rowid WHERE history_search MATCH ?)";
-                args.add("\""+query.replace("\"","\"\"")+"\"");
-            } else { where+=" AND h.source IN (SELECT source FROM history_entries WHERE instr(search_text,?)>0)";args.add(query); }
-        }
+        var text=new StringBuilder();HistoryQuery.append(filter.query(),text,args);where+=text;
         var records=new ArrayList<TradeRecord>();var sources=new HashMap<String,String>();var tokens=new HashMap<String,String>();
         long count,cards,cents;TradeHistoryService.Cursor next=null;
         try(var c=repository.connect()) {

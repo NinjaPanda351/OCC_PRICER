@@ -97,7 +97,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
         // Populate set dropdown with all available sets
         String[] sets = SetList.ALL_SETS_CUSTOM_CODES.toArray(new String[0]);
         setComboBox = new JComboBox<>(sets);
-        setComboBox.setPreferredSize(new Dimension(150, 32));
+        setComboBox.setPreferredSize(new Dimension(150, Math.max(32, setComboBox.getPreferredSize().height)));
 
         loadSetButton = AppTheme.primaryButton("Load set cards");
 

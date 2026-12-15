@@ -12,8 +12,11 @@ public final class CardSearchPresenter implements AutoCloseable {
     private long generation;
     public CardSearchPresenter(CardSearchService search) { this.search=search; }
     public void search(String text,String set,boolean online,Consumer<CardSearchService.Result> success,Consumer<Throwable> failure) {
+        search(text,set,online,0,CardSearchService.DEFAULT_LIMIT,success,failure);
+    }
+    public void search(String text,String set,boolean online,int offset,int limit,Consumer<CardSearchService.Result> success,Consumer<Throwable> failure) {
         cancel();long request=generation;
-        pending=search.search(text,set,online);
+        pending=search.search(text,set,online,offset,limit);
         pending.whenComplete((result,error)->SwingUtilities.invokeLater(()-> {
             if(request!=generation) return;
             if(error==null) success.accept(result);else failure.accept(cause(error));

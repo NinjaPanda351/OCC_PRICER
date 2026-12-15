@@ -54,6 +54,30 @@ class CardSearchServiceTest {
         assertEquals("1.00",service.search("sol ring","",false).get().cards().getFirst().normalPrice(),"Refresh invalidates cached results");
     }
 
+    @Test void aSetBeforeOrAfterAPartialNameFiltersToThatSet() throws Exception {
+        var search=new CardSearchService(new Catalog(card("Lightning Bolt","3ED","161"),card("Lightning Bolt","LEA","161"),card("Lightning Helix","3ED","1"),
+                card("Lightning Bolt","M10","146")),offline());
+        var revised=search.search("3ed light bo","",false).get();
+        assertEquals(1,revised.total());assertEquals("3ED",revised.cards().getFirst().identity().set());
+        assertEquals("LEA",search.search("alpha lightning bolt","",false).get().cards().getFirst().identity().set());
+        assertEquals("LEA",search.search("lightning bolt lea","",false).get().cards().getFirst().identity().set());
+        assertEquals(3,search.search("lightning bolt","",false).get().total(),"A name that matches on its own is never reinterpreted");
+    }
+
+    @Test void resultsPageWithoutRepeatingPrintings() throws Exception {
+        var cards=new ArrayList<Card>();for(int i=0;i<130;i++) cards.add(card("Sol Ring","S"+String.format("%03d",i),Integer.toString(i)));
+        var search=new CardSearchService(new Catalog(cards.toArray(Card[]::new)),offline());
+        var seen=new HashSet<ProviderPrinting>();int offset=0;
+        while(true) {
+            var page=search.search("sol ring","",false,offset,60).get();
+            assertEquals(130,page.total());
+            if(page.cards().isEmpty()) break;
+            for(var card:page.cards()) assertTrue(seen.add(card),"Repeated printing at offset "+offset);
+            offset+=page.cards().size();
+        }
+        assertEquals(130,seen.size());
+    }
+
     @Test void codeSearchRetainsSurgeAndPromoCollectorsAndSelectedFinish() throws Exception {
         var search=new CardSearchService(new Catalog(card("Japanese art","WAR","13★"),card("Old promo","PTHS","180★"),card("Surge","40K","129★"),card("Normal","40K","129"),
                 card("Promo","PEOE","219p"),card("Prerelease","PEOE","219s")),offline());

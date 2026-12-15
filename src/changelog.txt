@@ -1,3 +1,10 @@
+v5.0.15
+- The F2 card search now fills the screen, with List, Tiles, Large tiles and Gallery views, card images, a preview with finish buttons, and alternating row colors. Middle-click moves to the next page of printings.
+- F2 search understands a set with part of a name, such as "3ed light bo" for Revised Lightning Bolt.
+- You can change a card's rate in a trade by double-clicking its Rate (credit and check percentages, or back to the buy-rate rules), and change its finish from a new Finish column.
+- History: Open receipt opens the .txt file; find text inside a receipt; better search with quotes, exclusions and fields (customer:, total>, date:) plus an Advanced search form.
+- Removed the Copy import name message after saving a trade (it is still in History). Fixed some text being cut off in fields.
+
 v5.0.14
 - The card image preview now closes when you switch tabs, open a menu or dialog, or leave the app without moving the mouse.
 

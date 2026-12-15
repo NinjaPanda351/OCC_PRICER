@@ -10,7 +10,7 @@ import java.util.*;
 
 /** One typed row owns quantity, condition, valuation and payout. List APIs are read views. */
 public final class TradeTableModel extends DefaultTableModel {
-    private static final String[] COLUMNS = {"", "Code", "Card Name", "Condition", "Qty", "Unit Price", "Total", "Rate"};
+    private static final String[] COLUMNS = {"", "Code", "Card Name", "Condition", "Qty", "Unit Price", "Total", "Rate", "Finish"};
     private final List<Row> rows = new ArrayList<>();
     private final PricingService pricing = new PricingService();
     private final Set<Row> dirty = new LinkedHashSet<>();
@@ -45,8 +45,8 @@ public final class TradeTableModel extends DefaultTableModel {
             row.checkTotal=row.payout.checkPayout().multiply(count);
             market=market.add(row.marketTotal); credit=credit.add(row.creditTotal); check=check.add(row.checkTotal);
             quantity+=row.countedQuantity;
-            row.rate=String.format(Locale.ROOT,"%.0f%% / %.0f%%%s",row.payout.appliedCreditRate().multiply(BigDecimal.valueOf(100)),
-                    row.payout.appliedCheckRate().multiply(BigDecimal.valueOf(100)),row.payout.isBounty() ? " ★" : "");
+            row.rate=percent(row.payout.appliedCreditRate())+" / "+percent(row.payout.appliedCheckRate())
+                    +(row.payout.isBounty() ? " ★" : row.item.hasRateOverride() ? " ✎" : "");
             row.capture=null;
         }
         dirty.clear();
@@ -60,6 +60,43 @@ public final class TradeTableModel extends DefaultTableModel {
             result.add(row.capture);
         }
         return List.copyOf(result);
+    }
+    private static String percent(BigDecimal rate) {
+        var value=rate.movePointRight(2).setScale(1,RoundingMode.HALF_UP).stripTrailingZeros();
+        return value.toPlainString()+"%";
+    }
+    /**
+     * Parses a typed rate. {@code "80"} means 80% for credit and check, {@code "80/60"} means 80% credit and 60% check,
+     * and blank or {@code "auto"} returns to the buy-rate rules.
+     *
+     * @return {@code {credit, check}} as fractions, an empty array to reset, or {@code null} if the text is not valid
+     */
+    public static BigDecimal[] parseRates(String text) {
+        String cleaned=text==null ? "" : text.replace("%","").replace("✎","").replace("★","").trim().toLowerCase(Locale.ROOT);
+        if(cleaned.isEmpty() || cleaned.equals("auto")) return new BigDecimal[0];
+        String[] parts=cleaned.split("\\s*[/,]\\s*");
+        if(parts.length>2) return null;
+        try {
+            var rates=new BigDecimal[2];
+            for(int i=0;i<2;i++) {
+                var percent=new BigDecimal(parts[Math.min(i,parts.length-1)].trim());
+                if(percent.signum()<=0 || percent.compareTo(BigDecimal.valueOf(100))>0) return null;
+                rates[i]=percent.movePointLeft(2).setScale(4,RoundingMode.HALF_UP);
+            }
+            return rates;
+        } catch(NumberFormatException invalid) { return null; }
+    }
+    /** The rate in the form the editor accepts, such as {@code 75/50}. */
+    public String editableRate(int index) {
+        var payout=rows.get(index).payout;
+        if(payout==null) return "";
+        return percent(payout.appliedCreditRate()).replace("%","")+"/"+percent(payout.appliedCheckRate()).replace("%","");
+    }
+    public String finishAt(int index) { return rows.get(index).item.getFinishType(); }
+    private void recomputeValue(Row row) {
+        BigDecimal base=pricing.applyPricingRules(row.item.getUnitPrice(), row.item.getCard().getRarity());
+        row.value=money(pricing.applyConditionMultiplier(base,row.condition.name()));
+        if (row.condition.name().equals(row.item.getManualCondition())) row.value=row.item.getManualPrice();
     }
     private void subtract(Row row) {
         market=market.subtract(row.marketTotal); credit=credit.subtract(row.creditTotal); check=check.subtract(row.checkTotal);
@@ -91,7 +128,7 @@ public final class TradeTableModel extends DefaultTableModel {
     @Override public Class<?> getColumnClass(int column) {
         return switch(column) { case 0 -> Boolean.class; case 4 -> Integer.class; default -> String.class; };
     }
-    @Override public boolean isCellEditable(int row, int column) { return column==0 || column==3 || column==4 || column==5; }
+    @Override public boolean isCellEditable(int row, int column) { return column==0 || column==3 || column==4 || column==5 || column==8; } // Rate opens a dialog instead of editing in place
     @Override public Object getValueAt(int index, int column) {
         Row row=rows.get(index);
         return switch(column) {
@@ -103,6 +140,7 @@ public final class TradeTableModel extends DefaultTableModel {
             case 5 -> "$"+row.value.toPlainString();
             case 6 -> "$"+totalAt(index).toPlainString();
             case 7 -> row.rate;
+            case 8 -> row.item.getFinish();
             default -> throw new IndexOutOfBoundsException(column);
         };
     }
@@ -112,9 +150,7 @@ public final class TradeTableModel extends DefaultTableModel {
             case 0 -> row.selected=Boolean.TRUE.equals(value);
             case 3 -> {
                 row.condition=Condition.valueOf(value.toString());
-                BigDecimal base=pricing.applyPricingRules(row.item.getUnitPrice(), row.item.getCard().getRarity());
-                row.value=money(pricing.applyConditionMultiplier(base,row.condition.name()));
-                if (row.condition.name().equals(row.item.getManualCondition())) row.value=row.item.getManualPrice();
+                recomputeValue(row);
             }
             case 4 -> row.item.setQuantity(Integer.parseInt(value.toString()));
             case 5 -> {
@@ -122,14 +158,27 @@ public final class TradeTableModel extends DefaultTableModel {
                 row.item.setManualOverride(row.condition.name(),row.value);
             }
             case 6 -> { return; } // Derived total has no independent state.
-            case 7 -> row.rate=Objects.toString(value, "");
+            case 7 -> {
+                var rates=parseRates(Objects.toString(value,""));
+                if(rates==null) throw new IllegalArgumentException("Enter a rate such as 80 or 80/60");
+                if(rates.length==0) row.item.resetRate(); else row.item.setRateOverride(rates[0],rates[1]);
+            }
+            case 8 -> {
+                String code=switch(Objects.toString(value,"").trim().toLowerCase(Locale.ROOT)) {
+                    case "foil","f" -> "F"; case "etched","e" -> "E"; case "surge foil","surge","s" -> "S"; default -> "";
+                };
+                if(code.equals(row.item.getFinishType())) return;
+                row.item.setFinish(code);
+                recomputeValue(row);
+            }
             default -> throw new IllegalArgumentException("Read-only column");
         }
-        if(column==3 || column==4 || column==5) dirty.add(row);
+        if(column==3 || column==4 || column==5 || column==7 || column==8) dirty.add(row);
         fireTableCellUpdated(index,column);
-        if (column==3 || column==4 || column==5) {
+        if (column==3 || column==4 || column==5 || column==7 || column==8) {
             fireTableCellUpdated(index,6);
         }
+        if (column==8) { fireTableCellUpdated(index,1);fireTableCellUpdated(index,2);fireTableCellUpdated(index,5); }
     }
     @Override public void removeRow(int index) { var row=rows.remove(index); dirty.remove(row); subtract(row); fireTableRowsDeleted(index,index); }
     @Override public void setRowCount(int count) {

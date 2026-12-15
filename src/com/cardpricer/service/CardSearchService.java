@@ -17,7 +17,9 @@ public final class CardSearchService {
     public record Result(List<ProviderPrinting> cards,int total,boolean online,String suggestedFinish) {
         public Result { cards=List.copyOf(cards); }
     }
-    private record Query(String text,String set,long generation,boolean online) {}
+    private record Query(String text,String set,long generation,boolean online,int offset,int limit) {}
+    /** Default and maximum page sizes; Scryfall returns at most this many cards per request. */
+    public static final int DEFAULT_LIMIT=50,MAX_LIMIT=200,ONLINE_PAGE=175;
     private record Code(String set,String number,long generation) {}
     private static final Pattern ADVANCED=Pattern.compile("(?:^|\\s|\\()[!-]?[\\w]+\\s*[:<>=]|\\b(?:OR|AND|NOT)\\b|^[!/\"]");
     private final CardRepository catalog;
@@ -29,29 +31,60 @@ public final class CardSearchService {
     boolean serves(CardRepository repository) { return catalog==repository; }
     public static boolean advanced(String query) { return ADVANCED.matcher(query).find(); }
 
-    public CompletableFuture<Result> search(String text,String set,boolean online) {
+    public CompletableFuture<Result> search(String text,String set,boolean online) { return search(text,set,online,0,DEFAULT_LIMIT); }
+
+    /** One page of results starting at {@code offset}; callers advance by the number of cards they received. */
+    public CompletableFuture<Result> search(String text,String set,boolean online,int offset,int limit) {
         String query=text.trim(),filter=VintageUtil.resolveSetAlias(set.trim()).toLowerCase(Locale.ROOT);
         if(query.codePointCount(0,query.length())<2) return CompletableFuture.completedFuture(new Result(List.of(),0,false,null));
+        if(offset<0 || limit<1 || limit>MAX_LIMIT) throw new IllegalArgumentException("Invalid search page");
         boolean remote=online || advanced(query);
-        var key=new Query(query,filter,catalog.generation(),remote);
+        var key=new Query(query,filter,catalog.generation(),remote,offset,limit);
         return searches.get(key,()-> {
-            if(remote) return SearchTasks.online(()->online(query,filter));
-            return SearchTasks.local(()->local(query,filter)).thenCompose(result -> result.total()>0
-                    ? CompletableFuture.completedFuture(result) : SearchTasks.online(()->online(query,filter)));
+            if(remote) return SearchTasks.online(()->online(query,filter,offset,limit));
+            return SearchTasks.local(()->local(query,filter,offset,limit)).thenCompose(result -> result.total()>0
+                    ? CompletableFuture.completedFuture(result) : SearchTasks.online(()->online(query,filter,offset,limit)));
         });
     }
 
-    private Result local(String query,String set) {
+    private Result local(String query,String set,int offset,int limit) {
         var code=code(query,set);
         if(code!=null && (set.isEmpty() || set.equalsIgnoreCase(code.setCode))) {
             var exact=catalog.lookup(code.setCode,code.collectorNumber);
-            if(exact.isPresent()) return new Result(List.of(ProviderPrinting.from(exact.get())),1,false,code.finish);
+            if(exact.isPresent()) return new Result(offset==0 ? List.of(ProviderPrinting.from(exact.get())) : List.of(),1,false,code.finish);
         }
         if(catalog instanceof SearchableCardRepository names && names.isLoaded()) {
-            var found=names.searchNames(query,set,50);
+            var found=names.searchNames(query,set,limit,offset);
+            if(found.total()==0 && set.isEmpty()) {
+                // "3ed light bo": a set code or name before (or after) a partial card name.
+                var split=withSetWords(names,query,limit,offset);
+                if(split!=null) found=split;
+            }
             return new Result(found.cards(),found.total(),false,null);
         }
         return new Result(List.of(),0,false,null);
+    }
+
+    /** Tries leading words, then trailing words, as a set code or name; returns the first split that finds cards. */
+    private static CardNameIndex.Matches withSetWords(SearchableCardRepository names,String query,int limit,int offset) {
+        String[] words=query.trim().split("\\s+");
+        for(int count=1;count<=3 && count<words.length;count++) {
+            var found=trySet(names,String.join(" ",Arrays.copyOfRange(words,0,count)),String.join(" ",Arrays.copyOfRange(words,count,words.length)),limit,offset);
+            if(found!=null) return found;
+        }
+        for(int count=1;count<=2 && count<words.length;count++) {
+            var found=trySet(names,String.join(" ",Arrays.copyOfRange(words,words.length-count,words.length)),
+                    String.join(" ",Arrays.copyOfRange(words,0,words.length-count)),limit,offset);
+            if(found!=null) return found;
+        }
+        return null;
+    }
+    private static CardNameIndex.Matches trySet(SearchableCardRepository names,String setWords,String name,int limit,int offset) {
+        if(name.codePointCount(0,name.length())<2) return null;
+        String set=VintageUtil.resolveSetAlias(setWords).toLowerCase(Locale.ROOT);
+        if(set.length()>6 && set.equals(setWords.toLowerCase(Locale.ROOT))) return null; // not a code or known alias
+        var found=names.searchNames(name,set,limit,offset);
+        return found.total()>0 ? found : null;
     }
 
     /** Like {@link #lookupExact}, but "180f" also finds a foil that only exists as 180★. */
@@ -105,21 +138,21 @@ public final class CardSearchService {
         return switch(finish) { case "E"->card.hasEtchedPrice();case "F","S"->card.hasFoilPrice();default->card.hasNormalPrice(); };
     }
 
-    private Result online(String query,String set) {
+    private Result online(String query,String set,int offset,int limit) {
         try {
             var code=advanced(query) ? null : code(query,set);
-            if(code!=null && (set.isEmpty() || set.equalsIgnoreCase(code.setCode))) {
+            if(code!=null && offset==0 && (set.isEmpty() || set.equalsIgnoreCase(code.setCode))) {
                 try { return new Result(List.of(ProviderPrinting.from(api.fetchCard(code.setCode,code.collectorNumber))),1,true,code.finish); }
                 catch(ScryfallApiException failure) { if(failure.statusCode()!=404) throw failure; }
             }
-            try { return queryOnline(query,set); }
+            try { return queryOnline(query,set,offset,limit); }
             catch(ScryfallApiException failure) {
                 if(failure.statusCode()!=404) throw failure;
                 if(advanced(query)) return new Result(List.of(),0,true,null);
                 try {
                     var found=api.parseCardFromJson(api.makeApiCall("https://api.scryfall.com/cards/named?fuzzy="+encode(query)));
                     // The fuzzy endpoint picks one printing. Resolve the name again if a set was requested.
-                    if(!set.isEmpty()) return queryOnline("!\""+found.getName().replace("\\","\\\\").replace("\"","\\\"")+"\"",set);
+                    if(!set.isEmpty()) return queryOnline("!\""+found.getName().replace("\\","\\\\").replace("\"","\\\"")+"\"",set,offset,limit);
                     return new Result(List.of(ProviderPrinting.from(found)),1,true,null);
                 } catch(ScryfallApiException fuzzyFailure) {
                     if(fuzzyFailure.statusCode()==404) return new Result(List.of(),0,true,null);
@@ -128,11 +161,12 @@ public final class CardSearchService {
             }
         } catch(ScryfallApiException failure) { throw new CompletionException(failure); }
     }
-    private Result queryOnline(String query,String set) throws ScryfallApiException {
+    private Result queryOnline(String query,String set,int offset,int limit) throws ScryfallApiException {
         String expression=set.isEmpty() ? query : "("+query+") set:"+set;
-        var response=api.makeApiCall("https://api.scryfall.com/cards/search?q="+encode(expression)+"&unique=prints");
+        int page=offset/ONLINE_PAGE+1,start=offset%ONLINE_PAGE;
+        var response=api.makeApiCall("https://api.scryfall.com/cards/search?q="+encode(expression)+"&unique=prints"+(page>1 ? "&page="+page : ""));
         var data=response.optJSONArray("data");var cards=new ArrayList<ProviderPrinting>();
-        if(data!=null) for(int i=0;i<Math.min(50,data.length());i++) cards.add(ProviderPrinting.from(api.parseCardFromJson(data.getJSONObject(i))));
+        if(data!=null) for(int i=start;i<Math.min(start+limit,data.length());i++) cards.add(ProviderPrinting.from(api.parseCardFromJson(data.getJSONObject(i))));
         return new Result(cards,response.optInt("total_cards",cards.size()),true,null);
     }
     private static String encode(String text) { return URLEncoder.encode(text,StandardCharsets.UTF_8); }
