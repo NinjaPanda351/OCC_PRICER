@@ -32,7 +32,11 @@ public final class CardNameIndex {
         names=List.copyOf(entries);postings=Map.copyOf(packed);
     }
 
-    public Matches search(String text,String set,int limit) {
+    public Matches search(String text,String set,int limit) { return search(text,set,limit,0); }
+
+    /** Like {@link #search(String,String,int)}, but skips the first {@code offset} printings so callers can page. */
+    public Matches search(String text,String set,int limit,int offset) {
+        if(offset<0) throw new IllegalArgumentException("Invalid card search offset");
         if(limit<1 || limit>200) throw new IllegalArgumentException("Invalid card search limit");
         String query=normalize(text);if(query.isEmpty()) return new Matches(List.of(),0);
         String[] terms=query.split(" ");int[] candidates=null;
@@ -56,7 +60,7 @@ public final class CardNameIndex {
         matched.sort(Comparator.comparingInt((Name n)->rank(n.normalized(),query,terms)).thenComparing(Name::normalized));
         var results=new ArrayList<ProviderPrinting>(limit);int total=0;
         for(var name:matched) for(var card:name.cards()) if(set.isEmpty() || set.equalsIgnoreCase(card.identity().set())) {
-            total++;if(results.size()<limit) results.add(card);
+            if(total++>=offset && results.size()<limit) results.add(card);
         }
         return new Matches(results,total);
     }

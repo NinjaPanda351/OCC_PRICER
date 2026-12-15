@@ -54,7 +54,9 @@ public class FileManagerPanel extends JPanel {
         {"Load 100 more",   "Show older trades; totals include all matching trades"},
         {"Print",           "Send the selected trade receipt to a printer"},
         {"Save PDF",        "Export the selected trade receipt as a PDF"},
-        {"Open in Explorer","Reveal the receipt file in Windows Explorer"},
+        {"Open receipt",    "Open the receipt .txt file in your text editor"},
+        {"Show folder",     "Reveal the receipt's folder"},
+        {"Find in receipt", "Highlight and jump between matches inside the selected receipt (Ctrl+F)"},
     };
 
     // Local files tab
@@ -73,6 +75,11 @@ public class FileManagerPanel extends JPanel {
     private JTable historyTable;
     private DefaultTableModel historyTableModel;
     private JTextArea historyPreviewArea;
+    private JButton histOpenReceiptBtn;
+    private JTextField receiptFindField;
+    private JLabel receiptFindCount;
+    private final java.util.List<int[]> receiptMatches = new java.util.ArrayList<>();
+    private int receiptMatchIndex = -1;
     private JTextField historySearchField;
     private JComboBox<String> historyPaymentCombo;   // F12
     private JLabel historyStatusLabel;
@@ -185,7 +192,7 @@ public class FileManagerPanel extends JPanel {
 
         JLabel filterLabel = new JLabel("Category:");
         categoryCombo = new JComboBox<>(CATEGORIES);
-        categoryCombo.setPreferredSize(new Dimension(180, 32));
+        categoryCombo.setPreferredSize(new Dimension(180, Math.max(32, categoryCombo.getPreferredSize().height)));
         categoryCombo.addActionListener(e -> refreshFileList());
 
         JButton refreshButton = new JButton("Refresh");
@@ -607,8 +614,13 @@ public class FileManagerPanel extends JPanel {
         // ── Top: filter row ──────────────────────────────────────────────────
         JPanel filterRow = new JPanel(new com.cardpricer.gui.WrapLayout(FlowLayout.LEFT, 10, 4));
         filterRow.add(new JLabel("Search:"));
-        historySearchField = new JTextField(20);
-        historySearchField.setToolTipText("Filter by customer, date, or receipt body text");
+        historySearchField = new JTextField(26);
+        historySearchField.setToolTipText("<html>Every word must appear in the receipt, customer, team member or date.<br>"
+                + "\"exact phrase\"  -exclude  customer:smith  trader:ana  payment:check<br>"
+                + "date:2026-12  after:2026-12-01  before:2026-12-31  total&gt;100  cards&lt;=20<br>"
+                + "Use Advanced for a form.</html>");
+        historySearchField.putClientProperty("JTextField.placeholderText", "Search trades and receipts");
+        historySearchField.putClientProperty("JTextField.showClearButton", true);
         historySearchField.getDocument().addDocumentListener(
                 new javax.swing.event.DocumentListener() {
                     public void insertUpdate(javax.swing.event.DocumentEvent e) { applyHistoryFilter(); }
@@ -616,6 +628,13 @@ public class FileManagerPanel extends JPanel {
                     public void changedUpdate(javax.swing.event.DocumentEvent e) {}
                 });
         filterRow.add(historySearchField);
+        JButton advancedSearch = new JButton("Advanced…");
+        advancedSearch.setToolTipText("Search by customer, team member, date range, total, number of cards and more");
+        advancedSearch.addActionListener(e -> {
+            String query = com.cardpricer.gui.dialog.HistoryAdvancedSearchDialog.show(this, historySearchField.getText().trim());
+            if (query != null) { historySearchField.setText(query); historySearchField.requestFocusInWindow(); }
+        });
+        filterRow.add(advancedSearch);
 
         // F12: Payment type filter
         filterRow.add(new JLabel("  Payment:"));
@@ -681,7 +700,11 @@ public class FileManagerPanel extends JPanel {
         historyPreviewArea.setFont(new Font("Monospaced", Font.PLAIN, 13));
         historyPreviewArea.setLineWrap(false);
         JScrollPane previewScroll = new JScrollPane(historyPreviewArea);
-        previewScroll.setBorder(AppTheme.sectionBorder("Receipt preview"));
+        JPanel previewPanel = new JPanel(new BorderLayout(0, 6));
+        previewPanel.setBorder(AppTheme.sectionBorder("Receipt preview"));
+        previewPanel.add(createReceiptFindBar(), BorderLayout.NORTH);
+        previewPanel.add(previewScroll, BorderLayout.CENTER);
+        previewScroll.setBorder(BorderFactory.createEmptyBorder());
 
         // Action buttons below preview
         histPrintBtn = new JButton("Print");
@@ -696,9 +719,12 @@ public class FileManagerPanel extends JPanel {
 
         histPdfBtn.addActionListener(e -> historySaveAsPdf());
 
-        JButton histOpenBtn = new JButton("Open in Explorer");
-
-
+        histOpenReceiptBtn = AppTheme.primaryButton("Open receipt");
+        histOpenReceiptBtn.setEnabled(false);
+        histOpenReceiptBtn.setToolTipText("Open the receipt .txt file in your text editor");
+        histOpenReceiptBtn.addActionListener(e -> historyOpenReceipt());
+        JButton histOpenBtn = new JButton("Show folder");
+        histOpenBtn.setToolTipText("Reveal the receipt's folder");
         histOpenBtn.addActionListener(e -> historyOpenInExplorer());
 
         JPanel previewBtns = new JPanel(new com.cardpricer.gui.WrapLayout(FlowLayout.RIGHT, 8, 4));
@@ -721,6 +747,7 @@ public class FileManagerPanel extends JPanel {
         previewBtns.add(deleteTradeButton);
         previewBtns.add(histPrintBtn);
         previewBtns.add(histPdfBtn);
+        previewBtns.add(histOpenReceiptBtn);
         previewBtns.add(histOpenBtn);
         previewBtns.add(createCopyPathButton(historyTable,
                 row -> TradeHistoryService.csvPath(visibleRecords.get(row)).toString(), historyStatusLabel));
@@ -735,7 +762,7 @@ public class FileManagerPanel extends JPanel {
         inventorySyncLabel=AppTheme.mutedLabel(com.cardpricer.service.InventoryStatusSyncService.status());
         inventoryStatus.add(inventorySyncLabel,BorderLayout.SOUTH);
         rightPanel.add(inventoryStatus,BorderLayout.NORTH);
-        rightPanel.add(previewScroll, BorderLayout.CENTER);
+        rightPanel.add(previewPanel, BorderLayout.CENTER);
         rightPanel.add(previewBtns,  BorderLayout.SOUTH);
 
         // ── Split pane ───────────────────────────────────────────────────────
@@ -949,8 +976,7 @@ public class FileManagerPanel extends JPanel {
         previewToken=token;
         long generation=++previewGeneration;
         if(previewWorker!=null) previewWorker.cancel(true);
-        historyPreviewArea.setText(content!=null ? content : record==null ? "" : "Loading receipt...");
-        historyPreviewArea.setCaretPosition(0);
+        showReceiptText(content!=null ? content : record==null ? "" : "Loading receipt...");
         if(record==null || content!=null || historySession==null) return;
         var session=historySession;var snapshot=historySnapshot;
         previewWorker=new SwingWorker<String,Void>() {
@@ -959,9 +985,9 @@ public class FileManagerPanel extends JPanel {
                 if(generation!=previewGeneration) return;
                 try {
                     String body=get();contentCache.put(token,body);
-                    historyPreviewArea.setText(body);historyPreviewArea.setCaretPosition(0);
+                    showReceiptText(body);
                     updateReceiptActions(selectedRecord(),true);
-                } catch(Exception failure) { historyPreviewArea.setText("Could not load receipt: "+errorMessage(failure)); }
+                } catch(Exception failure) { showReceiptText("Could not load receipt: "+errorMessage(failure)); }
             }
         };
         previewWorker.execute();
@@ -976,6 +1002,7 @@ public class FileManagerPanel extends JPanel {
         deleteTradeButton.setEnabled(record!=null && !busy);
         importNameButton.setEnabled(record!=null);
         histPrintBtn.setEnabled(record!=null && ready && !busy);histPdfBtn.setEnabled(record!=null && ready && !busy);
+        histOpenReceiptBtn.setEnabled(record!=null && ready);
     }
 
     private void copyImportName() {
@@ -1129,6 +1156,112 @@ public class FileManagerPanel extends JPanel {
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Could not read file: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void historyOpenReceipt() {
+        TradeRecord r = selectedRecord();
+        if (r == null) return;
+        try {
+            java.nio.file.Path file = java.nio.file.Path.of(r.filename);
+            if (!java.nio.file.Files.isRegularFile(file)) {
+                // Older revisions and offline shared receipts live only in the history index.
+                String content = cachedReceipt(r);
+                if (content == null) { historyStatusLabel.setText("The receipt is still loading"); return; }
+                file = java.nio.file.Files.createTempFile("receipt-", ".txt");
+                java.nio.file.Files.writeString(file, content);
+                file.toFile().deleteOnExit();
+            }
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                historyStatusLabel.setText("This computer cannot open files from the app: " + file);
+                return;
+            }
+            Desktop.getDesktop().open(file.toFile());
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Could not open receipt: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    // ── Find inside the selected receipt ─────────────────────────────────────
+
+    private JPanel createReceiptFindBar() {
+        JPanel bar = new JPanel(new BorderLayout(6, 0));
+        receiptFindField = new JTextField();
+        receiptFindField.putClientProperty("JTextField.placeholderText", "Find in this receipt");
+        receiptFindField.putClientProperty("JTextField.showClearButton", true);
+        receiptFindField.setToolTipText("Enter: next match   Shift+Enter: previous match   Esc: clear");
+        receiptFindField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { refreshReceiptFind(true); }
+            public void removeUpdate(javax.swing.event.DocumentEvent e) { refreshReceiptFind(true); }
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {}
+        });
+        receiptFindField.addActionListener(e -> stepReceiptMatch((e.getModifiers() & java.awt.event.ActionEvent.SHIFT_MASK) != 0 ? -1 : 1));
+        receiptFindField.getInputMap().put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ENTER, java.awt.event.InputEvent.SHIFT_DOWN_MASK), "prevMatch");
+        receiptFindField.getActionMap().put("prevMatch", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent e) { stepReceiptMatch(-1); }
+        });
+        receiptFindField.getInputMap().put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "clearFind");
+        receiptFindField.getActionMap().put("clearFind", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent e) { receiptFindField.setText(""); }
+        });
+        receiptFindCount = AppTheme.mutedLabel(" ");
+        JButton previous = new JButton("▲"), next = new JButton("▼");
+        previous.setToolTipText("Previous match (Shift+Enter)"); next.setToolTipText("Next match (Enter)");
+        previous.addActionListener(e -> stepReceiptMatch(-1)); next.addActionListener(e -> stepReceiptMatch(1));
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        controls.add(receiptFindCount); controls.add(previous); controls.add(next);
+        bar.add(receiptFindField, BorderLayout.CENTER);
+        bar.add(controls, BorderLayout.EAST);
+        // Ctrl+F (Cmd+F on a Mac) anywhere in History jumps to this box.
+        KeyStroke find = KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F, System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac")
+                ? java.awt.event.InputEvent.META_DOWN_MASK : java.awt.event.InputEvent.CTRL_DOWN_MASK);
+        historyPreviewArea.getInputMap(JComponent.WHEN_FOCUSED).put(find, "findInReceipt");
+        historyPreviewArea.getActionMap().put("findInReceipt", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent e) { receiptFindField.requestFocusInWindow(); receiptFindField.selectAll(); }
+        });
+        return bar;
+    }
+
+    private void showReceiptText(String text) {
+        historyPreviewArea.setText(text);
+        historyPreviewArea.setCaretPosition(0);
+        refreshReceiptFind(true);
+    }
+
+    private void refreshReceiptFind(boolean restart) {
+        var highlighter = historyPreviewArea.getHighlighter();
+        highlighter.removeAllHighlights();
+        receiptMatches.clear();
+        String needle = receiptFindField.getText().toLowerCase(java.util.Locale.ROOT);
+        if (restart) receiptMatchIndex = -1;
+        if (!needle.isEmpty()) {
+            String haystack = historyPreviewArea.getText().toLowerCase(java.util.Locale.ROOT);
+            for (int at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length()))
+                receiptMatches.add(new int[]{at, at + needle.length()});
+        }
+        var others = new javax.swing.text.DefaultHighlighter.DefaultHighlightPainter(new Color(255, 214, 0, 110));
+        try { for (int[] match : receiptMatches) highlighter.addHighlight(match[0], match[1], others); }
+        catch (javax.swing.text.BadLocationException ignored) { /* the text changed underneath us; the next refresh repairs it */ }
+        if (needle.isEmpty()) receiptFindCount.setText(" ");
+        else if (receiptMatches.isEmpty()) receiptFindCount.setText("No matches");
+        else stepReceiptMatch(restart ? 1 : 0);
+    }
+
+    private void stepReceiptMatch(int direction) {
+        if (receiptMatches.isEmpty()) return;
+        int count = receiptMatches.size();
+        receiptMatchIndex = receiptMatchIndex < 0 ? (direction < 0 ? count - 1 : 0) : Math.floorMod(receiptMatchIndex + direction, count);
+        int[] match = receiptMatches.get(receiptMatchIndex);
+        receiptFindCount.setText((receiptMatchIndex + 1) + " of " + count);
+        try {
+            // Re-paint every match softly, then the current one strongly.
+            var highlighter = historyPreviewArea.getHighlighter();
+            highlighter.removeAllHighlights();
+            var soft = new javax.swing.text.DefaultHighlighter.DefaultHighlightPainter(new Color(255, 214, 0, 110));
+            var current = new javax.swing.text.DefaultHighlighter.DefaultHighlightPainter(new Color(255, 140, 0, 200));
+            for (int i = 0; i < count; i++) highlighter.addHighlight(receiptMatches.get(i)[0], receiptMatches.get(i)[1], i == receiptMatchIndex ? current : soft);
+            var area = historyPreviewArea.modelToView2D(match[0]);
+            if (area != null) historyPreviewArea.scrollRectToVisible(new Rectangle(0, (int) area.getY() - 40, 1, (int) area.getHeight() + 80));
+        } catch (javax.swing.text.BadLocationException ignored) { /* receipt changed while searching */ }
     }
 
     private void historyOpenInExplorer() {

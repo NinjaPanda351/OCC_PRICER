@@ -71,8 +71,8 @@ public class PaymentTypePanel extends JPanel {
         paymentGroup.add(partialRadio);
 
         // Build partial payment panel before wiring listeners (it's referenced there)
-        partialCreditField = new JTextField(8);
-        partialCheckField = new JTextField(8);
+        partialCreditField = new JTextField(11);
+        partialCheckField = new JTextField(11);
         partialPaymentPanel = buildPartialPaymentPanel();
         partialPaymentPanel.setVisible(false);
 

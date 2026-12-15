@@ -117,9 +117,10 @@ public class ScryfallCatalogService implements SearchableCardRepository {
         if (snapshot == null) return Optional.empty();
         return Optional.ofNullable(snapshot.codes().get(buildKey(setCode, collectorNumber))).map(com.cardpricer.model.ProviderPrinting::toCard);
     }
-    public CardNameIndex.Matches searchNames(String query,String set,int limit) {
+    public CardNameIndex.Matches searchNames(String query,String set,int limit) { return searchNames(query,set,limit,0); }
+    @Override public CardNameIndex.Matches searchNames(String query,String set,int limit,int offset) {
         var snapshot=index;
-        return snapshot==null ? new CardNameIndex.Matches(List.of(),0) : snapshot.names().search(query,set,limit);
+        return snapshot==null ? new CardNameIndex.Matches(List.of(),0) : snapshot.names().search(query,set,limit,offset);
     }
 
     // ── Key normalisation ─────────────────────────────────────────────────────

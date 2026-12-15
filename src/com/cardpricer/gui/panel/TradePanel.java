@@ -440,7 +440,7 @@ public class TradePanel extends JPanel {
     private JPanel createInputPanel() {
         JPanel panel = AppTheme.surface(new BorderLayout(0, 10), 12);
         JPanel tradeInfoPanel = AppTheme.transparent(new BorderLayout(0, 10));
-        JPanel fields = new com.cardpricer.gui.ResponsiveGrid(4, 150, 12);
+        JPanel fields = new com.cardpricer.gui.ResponsiveGrid(4, 190, 12);
         customerFields = fields;
         traderNameField = new JTextField(10);
         customerNameField = new JTextField(10);
@@ -466,7 +466,8 @@ public class TradePanel extends JPanel {
         inputPanel.setOpaque(false);
         cardCodeField = new JTextField();
         cardCodeField.setFont(AppTheme.FONT_BODY.deriveFont(16f));
-        cardCodeField.setPreferredSize(new Dimension(260, 36));
+        // Height follows the font and margins; a fixed 36px clipped descenders with wider fallback fonts.
+        cardCodeField.setPreferredSize(new Dimension(260, Math.max(36, cardCodeField.getPreferredSize().height)));
         cardCodeField.putClientProperty("JTextField.placeholderText", "Set + collector number, e.g. TDM 3");
         cardCodeField.setToolTipText("40K 129s: surge foil; WAR 13jf: Japanese alternate-art foil; use * instead of ★.");
         cardCodeField.putClientProperty("JTextField.leadingIcon", new com.cardpricer.gui.AppIcon(com.cardpricer.gui.AppIcon.Kind.SEARCH));
@@ -722,9 +723,12 @@ public class TradePanel extends JPanel {
 
         // F1+F2: Register bounty-aware renderer on all non-checkbox columns (cols 1–7)
         BountyAwareRenderer bountyRenderer = new BountyAwareRenderer();
-        for (int c = 1; c <= 7; c++) {
+        for (int c = 1; c <= 8; c++) {
             cardTable.getColumnModel().getColumn(c).setCellRenderer(bountyRenderer);
         }
+        installRateAndFinishEditors();
+        // Finish sits beside Condition; it is the last model column so existing column numbers stay put.
+        cardTable.getColumnModel().moveColumn(8, 4);
 
         // F7: Restore saved column widths from preferences
         restoreColumnWidths();
@@ -746,7 +750,7 @@ public class TradePanel extends JPanel {
         });
 
         tableModel.addTableModelListener(e -> {
-            if (e.getColumn() == 3 || e.getColumn() == 4 || e.getColumn() == 5) refreshSummary();
+            if (e.getColumn() == 3 || e.getColumn() == 4 || e.getColumn() == 5 || e.getColumn() == 7 || e.getColumn() == 8) refreshSummary();
             if (!isRefreshingSummary && autosaveTimer != null && e.getColumn()!=0) markDraftChanged();
         });
 
@@ -756,6 +760,10 @@ public class TradePanel extends JPanel {
         JMenuItem deleteItem = new JMenuItem("Delete selected cards");
         deleteItem.addActionListener(e -> removeSelectedCards());
         contextMenu.add(deleteItem);
+
+        JMenuItem rateItem = new JMenuItem("Change rate…");
+        rateItem.addActionListener(e -> showChangeRateDialog());
+        contextMenu.add(rateItem);
 
         JMenuItem scryfallItem = new JMenuItem("Open in Scryfall");
         scryfallItem.addActionListener(e -> {
@@ -777,6 +785,15 @@ public class TradePanel extends JPanel {
         contextMenu.add(scryfallItem);
 
         cardTable.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e)) return;
+                int viewRow = cardTable.rowAtPoint(e.getPoint()), viewColumn = cardTable.columnAtPoint(e.getPoint());
+                if (viewRow < 0 || viewColumn < 0 || cardTable.convertColumnIndexToModel(viewColumn) != 7) return;
+                if (!cardTable.isRowSelected(viewRow)) cardTable.setRowSelectionInterval(viewRow, viewRow);
+                showChangeRateDialog();
+            }
+
             @Override
             public void mousePressed(java.awt.event.MouseEvent e) {
                 if (e.isPopupTrigger()) {
@@ -1401,6 +1418,56 @@ public class TradePanel extends JPanel {
         return true;
     }
 
+    /** Gives the Finish column a dropdown; the Rate column opens a dialog on double-click. */
+    private void installRateAndFinishEditors() {
+        JComboBox<String> finishCombo = new JComboBox<>(new String[]{"Normal", "Foil", "Etched", "Surge Foil"});
+        DefaultCellEditor finishEditor = new DefaultCellEditor(finishCombo) {
+            private int editingRow = -1;
+            @Override public Component getTableCellEditorComponent(JTable table, Object value, boolean selected, int row, int column) {
+                editingRow = table.convertRowIndexToModel(row);
+                return super.getTableCellEditorComponent(table, value, selected, row, column);
+            }
+            @Override public boolean stopCellEditing() {
+                if (editingRow < 0 || editingRow >= tableModel.getRowCount()) return super.stopCellEditing();
+                String code = switch ((String) finishCombo.getSelectedItem()) { case "Foil" -> "F"; case "Etched" -> "E"; case "Surge Foil" -> "S"; default -> ""; };
+                // Ask for a price first when the card has none in the new finish, as when adding it.
+                if (!code.equals(tableModel.finishAt(editingRow)) && !ensureFinishPrice(tableModel.items().get(editingRow), code)) {
+                    cancelCellEditing();
+                    return true;
+                }
+                boolean result = super.stopCellEditing();
+                if (result) SwingUtilities.invokeLater(() -> cardCodeField.requestFocusInWindow());
+                return result;
+            }
+        };
+        cardTable.getColumnModel().getColumn(8).setCellEditor(finishEditor);
+        cardTable.getColumnModel().getColumn(8).setPreferredWidth(90);
+    }
+
+    /** Returns false if the card has no price in {@code finish} and none was entered. */
+    private boolean ensureFinishPrice(TradeItem item, String finish) {
+        Card card = item.getCard();
+        boolean lookUp = com.cardpricer.util.SecretLair.needsLookUp(card, finish);
+        boolean missing = switch (finish) {
+            case "E" -> !card.hasEtchedPrice();
+            case "F", "S" -> !card.hasFoilPrice();
+            default -> !card.hasNormalPrice();
+        };
+        if (!missing && !lookUp) return true;
+        BigDecimal price = priceAsker.apply(card, finish);
+        if (price == null) return false;
+        if (price.signum() <= 0) {
+            JOptionPane.showMessageDialog(getParentWindow(), "Price must be greater than $0.00", "Invalid Price", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        switch (finish) {
+            case "E" -> card.setEtchedPrice(price.toString());
+            case "F", "S" -> card.setFoilPrice(price.toString());
+            default -> card.setPrice(price.toString());
+        }
+        return true;
+    }
+
     /** Asks for the price of an imported or price-checked card; replaced in tests. */
     java.util.function.BiFunction<Card, String, BigDecimal> priceAsker = this::askForPrice;
 
@@ -1510,6 +1577,53 @@ public class TradePanel extends JPanel {
     /**
      * Removes all highlighted or checked cards, using model indices even when sorted.
      */
+    /** Sets the credit and check percentage for every highlighted or checked card, or returns them to the buy-rate rules. */
+    private void showChangeRateDialog() {
+        if (cardTable.isEditing() && !cardTable.getCellEditor().stopCellEditing()) return;
+        List<Integer> rows = selectedCardRows();
+        if (rows.isEmpty()) {
+            JOptionPane.showMessageDialog(getParentWindow(), "Highlight or check the cards to change first.",
+                    "No Cards Selected", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String[] current = tableModel.editableRate(rows.get(0)).split("/");
+        JTextField creditField = new JTextField(current.length == 2 ? current[0] : "75", 6);
+        JTextField checkField = new JTextField(current.length == 2 ? current[1] : "50", 6);
+        String subject = rows.size() == 1 ? tableModel.items().get(rows.get(0)).getCard().getName() : rows.size() + " selected cards";
+
+        JPanel form = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(4, 4, 4, 4); gbc.anchor = GridBagConstraints.WEST; gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
+        JLabel heading = new JLabel(subject);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        form.add(heading, gbc);
+        gbc.gridwidth = 1; gbc.gridy = 1; gbc.weightx = 0; form.add(new JLabel("Credit %:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 1; form.add(creditField, gbc);
+        gbc.gridx = 0; gbc.gridy = 2; gbc.weightx = 0; form.add(new JLabel("Check %:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 1; form.add(checkField, gbc);
+        creditField.addAncestorListener(new javax.swing.event.AncestorListener() {
+            public void ancestorAdded(javax.swing.event.AncestorEvent e) { creditField.requestFocusInWindow(); creditField.selectAll(); }
+            public void ancestorRemoved(javax.swing.event.AncestorEvent e) {}
+            public void ancestorMoved(javax.swing.event.AncestorEvent e) {}
+        });
+
+        Object[] options = {"Apply", "Use buy-rate rules", "Cancel"};
+        while (true) {
+            int choice = JOptionPane.showOptionDialog(getParentWindow(), form, "Change Rate", JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+            if (choice != 0 && choice != 1) return;
+            String text = choice == 1 ? "auto" : creditField.getText().trim() + "/" + checkField.getText().trim();
+            if (com.cardpricer.gui.panel.trade.TradeTableModel.parseRates(text) == null || (choice == 0 && text.startsWith("/"))) {
+                JOptionPane.showMessageDialog(getParentWindow(), "Credit and check must each be a percentage from 1 to 100.",
+                        "Invalid Input", JOptionPane.WARNING_MESSAGE);
+                continue;
+            }
+            for (int row : rows) tableModel.setValueAt(text, row, 7);
+            return;
+        }
+    }
+
     private void removeSelectedCards() {
         if (cardTable.isEditing() && !cardTable.getCellEditor().stopCellEditing()) return;
         List<Integer> rowsToDelete = selectedCardRows();
@@ -1693,21 +1807,11 @@ public class TradePanel extends JPanel {
             clearTradeState();TradeReceivingExportService.syncMissingToSharedFolder();
             String message=pending==0 ? "Trade saved. Output files are ready."
                     : "Trade saved; export pending. Use Retry exports without another payment.";
-            // A correction keeps its original trade date, so its name is copied from History instead.
-            if (correction) JOptionPane.showMessageDialog(getParentWindow(),message);
-            else offerImportName(message,draft);
+            // A normal save needs no confirmation (the import name is copied from History). Corrections and
+            // pending exports still say so, because the person has something to act on.
+            if (correction || pending>0) JOptionPane.showMessageDialog(getParentWindow(),message);
         });
         } finally { if(hasUnsavedCards()) autosaveTimer.restart(); }
-    }
-
-    private void offerImportName(String message, com.cardpricer.model.TradeDraft draft) {
-        String name=com.cardpricer.util.ImportName.of(java.time.LocalDate.ofInstant(
-                java.time.Instant.parse(draft.quotedAt()),java.time.ZoneId.systemDefault()),draft.trader(),draft.customer());
-        Object[] options={"Copy import name","Close"};
-        int choice=JOptionPane.showOptionDialog(getParentWindow(),message+"\n\nImport name: "+name,"Trade Saved",
-                JOptionPane.DEFAULT_OPTION,JOptionPane.INFORMATION_MESSAGE,null,options,options[0]);
-        if (choice==0) java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
-                new java.awt.datatransfer.StringSelection(name), null);
     }
 
     private java.nio.file.Path ledgerPath() {
@@ -1724,7 +1828,13 @@ public class TradePanel extends JPanel {
     private com.cardpricer.model.TradeDraft snapshotDraft() { return captureDraft().get(); }
 
     private BuyRateService.PayoutResult payoutFor(TradeItem item, BigDecimal value) {
-        var saved=savedLines.get(item.getLineId());
+        if (item.hasRateOverride()) {
+            // A rate typed for this card wins over both the saved line and the buy-rate rules.
+            BigDecimal credit=item.getCreditRateOverride(),check=item.getCheckRateOverride();
+            return new BuyRateService.PayoutResult(value.multiply(credit).setScale(2,RoundingMode.HALF_UP),
+                    value.multiply(check).setScale(2,RoundingMode.HALF_UP),credit,check,false);
+        }
+        var saved=item.isRateReset() ? null : savedLines.get(item.getLineId());
         if (saved!=null) return new BuyRateService.PayoutResult(
                 value.multiply(saved.creditRate()).setScale(2,RoundingMode.HALF_UP),
                 value.multiply(saved.checkRate()).setScale(2,RoundingMode.HALF_UP),saved.creditRate(),saved.checkRate(),false);
@@ -2111,8 +2221,16 @@ public class TradePanel extends JPanel {
         paymentTypePanel.restore(draft.payment(), draft.credit(), draft.check());
         setCheckFieldsEnabled("check".equals(draft.payment()) || "partial".equals(draft.payment()));
         resizeEntryArea();
+        boolean sameRates = editingRevision == null && java.util.Objects.equals(draft.rateRevision(), buyRateService.getRevision());
         for (var line : draft.lines()) {
-            tableModel.addTrade(line.item(), line.condition().name(), line.valuation());
+            var item = line.item();
+            if (sameRates) {
+                // Rates that differ from the current rules under the same rate revision were typed for this card.
+                var rules = buyRateService.computePayout(line.printing().set(), line.printing().collectorNumber(), line.card().getName(), line.valuation());
+                if (rules.appliedCreditRate().compareTo(line.creditRate()) != 0 || rules.appliedCheckRate().compareTo(line.checkRate()) != 0)
+                    item.setRateOverride(line.creditRate(), line.checkRate());
+            }
+            tableModel.addTrade(item, line.condition().name(), line.valuation());
         }
         refreshSummary();
     }
