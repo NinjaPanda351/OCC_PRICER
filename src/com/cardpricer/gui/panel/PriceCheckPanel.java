@@ -37,6 +37,7 @@ public final class PriceCheckPanel extends JPanel {
     private final TradeEntryPresenter lookup;
     private final BuyRateService rates;
     private final PricingService pricing=new PricingService();
+    private final com.cardpricer.service.ConditionPricing conditions=com.cardpricer.service.ConditionPricing.standard(pricing);
     private final Function<String,Selection> nameSearch;
     private final Timer debounce=new Timer(450,e -> lookupCode());
     private Card currentCard;
@@ -112,6 +113,7 @@ public final class PriceCheckPanel extends JPanel {
         getActionMap().put("searchPriceCheck",new AbstractAction() {
             public void actionPerformed(ActionEvent e) { openNameSearch(); }
         });
+        com.cardpricer.service.TcgConditionPrices.shared().onLoaded(() -> SwingUtilities.invokeLater(() -> { if (currentCard!=null && isShowing()) updatePrices(); }));
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED)!=0) {
                 if (!isShowing()) cancelLookup();
@@ -206,6 +208,7 @@ public final class PriceCheckPanel extends JPanel {
                 +"  •  "+(card.getRarity()==null ? "" : card.getRarity()));
         conditionCombo.setSelectedItem("NM");
         for(int i=0;i<FINISH_CODES.length;i++)if(FINISH_CODES[i].equalsIgnoreCase(finish))finishCombo.setSelectedIndex(i);
+        com.cardpricer.service.TcgConditionPrices.shared().prefetch(card);
         finishCombo.setEnabled(true);conditionCombo.setEnabled(true);imageButton.setEnabled(card.getImageUrl()!=null);updatePrices();
         scrollRectToVisible(new Rectangle(0,0,getWidth(),getHeight()));
     }
@@ -223,11 +226,15 @@ public final class PriceCheckPanel extends JPanel {
             case "F","S" -> currentCard.getFoilPriceAsBigDecimal();
             default -> currentCard.getPriceAsBigDecimal();
         };
-        BigDecimal value=pricing.applyConditionMultiplier(pricing.applyPricingRules(market,currentCard.getRarity()),
-                (String)conditionCombo.getSelectedItem());
+        var quote=conditions.quote(currentCard,finish,(String)conditionCombo.getSelectedItem(),market);
+        BigDecimal value=quote.value();
         rates.refreshFromPublished();
         var offer=rates.computePayout(currentCard.getSetCode(),currentCard.getCollectorNumber(),currentCard.getName(),value);
         showEvidence(finish);
+        if (quote.basis()!=com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT) {
+            evidenceLabel.setText((quote.flagged() ? "\u26A0 " : "")+evidenceLabel.getText()+" • "+quote.note());
+            evidenceLabel.setToolTipText(evidenceLabel.getToolTipText().replace("</div></html>","<br><br><b>Condition price</b><br>"+quote.note()+"</div></html>"));
+        }
         marketLabel.setText(money(market));priceLabel.setText(money(value));creditLabel.setText(money(offer.creditPayout()));checkLabel.setText(money(offer.checkPayout()));
         statusLabel.setText(com.cardpricer.util.SecretLair.needsLookUp(currentCard,finish) ? "Look up price. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish)
                 : (currentCard.isCardKingdomPrice(finish) ? "Card Kingdom price • " : "")+"Per card • "+conditionCombo.getSelectedItem()+" • "+finishCombo.getSelectedItem());

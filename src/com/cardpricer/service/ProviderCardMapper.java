@@ -36,6 +36,8 @@ public final class ProviderCardMapper {
         }
         if (images != null) card.setImageUrl(images.optString("normal", null));
         card.setSearchText(searchText(json));
+        card.setTcgplayerIds(json.has("tcgplayer_id") ? json.get("tcgplayer_id").toString() : "",
+                json.has("tcgplayer_etched_id") ? json.get("tcgplayer_etched_id").toString() : "");
         return card;
     }
     /** Shared strings: every printing of a card has the same rules text. */
@@ -70,6 +72,8 @@ public final class ProviderCardMapper {
                 .put("reserved", card.isReserved()).put("frame_effects", card.getFrameEffects())
                 .put("finishes", card.getFinishes());
         json.put("price_observed_at",card.getPriceObservedAt());
+        if (!card.getTcgplayerId().isEmpty()) json.put("tcgplayer_id", card.getTcgplayerId());
+        if (!card.getTcgplayerEtchedId().isEmpty()) json.put("tcgplayer_etched_id", card.getTcgplayerEtchedId());
         if (withSearchText && !card.getSearchText().isEmpty()) json.put("search_text", card.getSearchText());
         JSONObject prices = new JSONObject();
         if (card.hasNormalPrice()) prices.put("usd", card.getPrice());

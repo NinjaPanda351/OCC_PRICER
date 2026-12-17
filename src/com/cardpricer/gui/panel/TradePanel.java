@@ -221,6 +221,10 @@ public class TradePanel extends JPanel {
         this.apiService = new ScryfallApiService();
         entryPresenter=new com.cardpricer.gui.panel.trade.TradeEntryPresenter(ScryfallCatalogService.getInstance(),apiService);
         this.exportService = new TradeReceivingExportService();
+        // Rows priced by percentage while TCGplayer's prices were still downloading are re-priced when they arrive.
+        com.cardpricer.service.TcgConditionPrices.shared().onLoaded(() -> SwingUtilities.invokeLater(() -> {
+            if (tableModel != null && tableModel.requoteFlagged()) refreshSummary();
+        }));
 
 
         // paymentTypePanel must be initialised before createInputPanel() is called
@@ -2356,6 +2360,14 @@ public class TradePanel extends JPanel {
             Component c = super.getTableCellRendererComponent(
                     table, value, isSelected, hasFocus, row, column);
             setToolTipText(null);
+            if (table.convertColumnIndexToModel(column) == 3) {
+                int line = table.convertRowIndexToModel(row);
+                var quote = line >= 0 && line < tableModel.getRowCount() ? tableModel.quoteAt(line) : null;
+                if (quote != null && quote.basis() != com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT) {
+                    if (quote.flagged()) setText(getText() + "  \u26A0");
+                    setToolTipText("<html><div style='width:280px'>" + (quote.flagged() ? "<b>Check this price.</b><br>" : "") + quote.note() + "</div></html>");
+                }
+            }
             if (table.convertColumnIndexToModel(column) == 5) {
                 int line = table.convertRowIndexToModel(row);
                 if (line >= 0 && line < tableModel.getRowCount()) {
@@ -2363,7 +2375,10 @@ public class TradePanel extends JPanel {
                     String condition = tableModel.conditions().get(line);
                     boolean manual = item.getManualPrice() != null && condition.equals(item.getManualCondition());
                     var evidence = com.cardpricer.service.PriceEvidence.of(item.getCard(), item.getFinishType(), manual);
-                    setToolTipText("<html><div style='width:280px'>" + evidence.html() + "</div></html>");
+                    var conditionQuote = tableModel.quoteAt(line);
+                    String conditionNote = conditionQuote == null || conditionQuote.basis() == com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT
+                            ? "" : "<br><br><b>Condition price</b><br>" + conditionQuote.note();
+                    setToolTipText("<html><div style='width:280px'>" + evidence.html() + conditionNote + "</div></html>");
                     if (evidence.warns()) setText(getText() + "  \u26A0");
                 }
             }
