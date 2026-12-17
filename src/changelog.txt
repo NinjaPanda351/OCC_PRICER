@@ -1,3 +1,6 @@
+v5.0.18
+- LP, MP, HP and DMG cards are priced from TCGplayer's real price for that condition (through tcgtracking.com) instead of a percentage. A worse condition never prices above a better one. When there is no usable price (under 3 listings, none listed, set not found) it falls back to the condition percentage and marks the line with a warning that says why. Turn it off under Preferences > Network > Condition prices.
+
 v5.0.17
 - Card search finds cards by collector number with or without leading zeros ("0116"), by the line printed on the card ("C 0116", "o116", "ONE 116 EN"), by rules text ("flying vigilance") and despite typos ("lightnig bolt"). Rules-text search needs a catalog re-download to start working.
 - Every price shows how far to trust it: confidence, source and age in the trade table (hover Unit Price, a warning mark flags weak prices), the F2 preview, the home Price check and the high-value prompt.

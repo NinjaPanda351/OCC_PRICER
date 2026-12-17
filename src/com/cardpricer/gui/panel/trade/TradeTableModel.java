@@ -13,6 +13,7 @@ public final class TradeTableModel extends DefaultTableModel {
     private static final String[] COLUMNS = {"", "Code", "Card Name", "Condition", "Qty", "Unit Price", "Total", "Rate", "Finish"};
     private final List<Row> rows = new ArrayList<>();
     private final PricingService pricing = new PricingService();
+    private final com.cardpricer.service.ConditionPricing conditionPricing = com.cardpricer.service.ConditionPricing.standard(pricing);
     private final Set<Row> dirty = new LinkedHashSet<>();
     private BigDecimal market=BigDecimal.ZERO, credit=BigDecimal.ZERO, check=BigDecimal.ZERO;
     private int quantity;
@@ -27,10 +28,12 @@ public final class TradeTableModel extends DefaultTableModel {
         BigDecimal marketTotal=BigDecimal.ZERO, creditTotal=BigDecimal.ZERO, checkTotal=BigDecimal.ZERO;
         int countedQuantity;
         TradeLineCapture capture;
+        com.cardpricer.service.ConditionPricing.Quote quote;
         Row(TradeItem item, Condition condition, BigDecimal value) { this.item=item; this.condition=condition; this.value=value; }
     }
     public void addTrade(TradeItem item, String condition, BigDecimal value) {
         Row row = new Row(item, Condition.valueOf(condition), money(value));
+        com.cardpricer.service.TcgConditionPrices.shared().prefetch(item.getCard()); // so a later condition change finds TCGplayer's prices ready
         rows.add(row); dirty.add(row); fireTableRowsInserted(rows.size()-1, rows.size()-1);
     }
     public void invalidatePayouts() { dirty.addAll(rows); }
@@ -93,9 +96,33 @@ public final class TradeTableModel extends DefaultTableModel {
         return percent(payout.appliedCreditRate()).replace("%","")+"/"+percent(payout.appliedCheckRate()).replace("%","");
     }
     public String finishAt(int index) { return rows.get(index).item.getFinishType(); }
+    /** How this row's condition price was found, or {@code null} for a price kept from a saved trade or typed by hand. */
+    public com.cardpricer.service.ConditionPricing.Quote quoteAt(int index) { return rows.get(index).quote; }
+    /** Prices every row again, for when TCGplayer's prices arrive or the setting changes; hand-typed prices stay. */
+    public void requote() {
+        for(int i=0;i<rows.size();i++) {
+            var row=rows.get(i);
+            if(row.condition==Condition.NM || row.item.getManualPrice()!=null) continue;
+            recomputeValue(row);dirty.add(row);fireTableRowsUpdated(i,i);
+        }
+    }
+    /** Re-prices only the rows that fell back to percentages, once TCGplayer's prices have arrived. Returns whether any changed. */
+    public boolean requoteFlagged() {
+        boolean changed=false;
+        for(int i=0;i<rows.size();i++) {
+            var row=rows.get(i);
+            if(row.quote==null || !row.quote.flagged() || row.item.getManualPrice()!=null) continue;
+            var before=row.value;
+            recomputeValue(row);
+            if(row.quote.flagged() && before.equals(row.value)) continue;
+            dirty.add(row);fireTableRowsUpdated(i,i);changed=true;
+        }
+        return changed;
+    }
     private void recomputeValue(Row row) {
-        BigDecimal base=pricing.applyPricingRules(row.item.getUnitPrice(), row.item.getCard().getRarity());
-        row.value=money(pricing.applyConditionMultiplier(base,row.condition.name()));
+        var quote=conditionPricing.quote(row.item.getCard(),row.item.getFinishType(),row.condition.name(),row.item.getUnitPrice());
+        row.quote=quote;
+        row.value=money(quote.value());
         if (row.condition.name().equals(row.item.getManualCondition())) row.value=row.item.getManualPrice();
     }
     private void subtract(Row row) {

@@ -298,6 +298,22 @@ public class PreferencesPanel extends JPanel {
 
         section.setAlignmentX(Component.LEFT_ALIGNMENT);
         panel.add(section);
+
+        JPanel conditions = new JPanel(new BorderLayout(0, 6));
+        conditions.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder("Condition prices"), new EmptyBorder(12, 12, 12, 12)));
+        JCheckBox useTcgplayer = new JCheckBox("Use TCGplayer's price for LP, MP, HP and DMG cards", com.cardpricer.service.ConditionPricing.enabledInSettings());
+        useTcgplayer.addActionListener(e -> com.cardpricer.service.ConditionPricing.setEnabledInSettings(useTcgplayer.isSelected()));
+        JLabel conditionHelp = new JLabel("<html>Real prices per condition come from TCGplayer (through tcgtracking.com) and need at least "
+                + com.cardpricer.service.ConditionPricing.MIN_LISTINGS + " listings. Otherwise the condition percentage is used and the line is marked with a warning. "
+                + "Applies to the next price; open trades keep their prices unless you change a condition.</html>");
+        conditionHelp.setForeground(UIManager.getColor("Label.disabledForeground"));
+        conditionHelp.setFont(conditionHelp.getFont().deriveFont(Font.ITALIC, 11f));
+        conditions.add(useTcgplayer, BorderLayout.NORTH);
+        conditions.add(conditionHelp, BorderLayout.CENTER);
+        conditions.setAlignmentX(Component.LEFT_ALIGNMENT);
+        conditions.setMaximumSize(new Dimension(Integer.MAX_VALUE, conditions.getPreferredSize().height + 20));
+        panel.add(Box.createVerticalStrut(10));
+        panel.add(conditions);
         panel.add(Box.createVerticalGlue());
         return panel;
     }
