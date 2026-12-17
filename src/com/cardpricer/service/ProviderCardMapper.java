@@ -35,15 +35,42 @@ public final class ProviderCardMapper {
             if (card.getArtist().isBlank()) card.setArtist(face.optString("artist", ""));
         }
         if (images != null) card.setImageUrl(images.optString("normal", null));
+        card.setSearchText(searchText(json));
         return card;
     }
-    public static JSONObject toJson(Card card) {
+    /** Shared strings: every printing of a card has the same rules text. */
+    private static final java.util.Map<String,String> TEXTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static String searchText(JSONObject json) {
+        String text = json.optString("search_text", null);
+        if (text == null) {
+            var parts = new StringBuilder();
+            JSONArray faces = json.optJSONArray("card_faces");
+            if (faces != null && !faces.isEmpty()) {
+                for (int i = 0; i < faces.length(); i++) {
+                    JSONObject face = faces.getJSONObject(i);
+                    parts.append(face.optString("type_line", "")).append(' ').append(face.optString("oracle_text", "")).append(' ');
+                }
+            }
+            if (parts.isEmpty() || json.has("oracle_text")) {
+                parts.append(json.optString("type_line", "")).append(' ').append(json.optString("oracle_text", ""));
+            }
+            text = parts.toString().replaceAll("\\s+", " ").trim();
+        }
+        if (text.isEmpty()) return "";
+        if (TEXTS.size() > 120_000) return text;
+        String shared = TEXTS.putIfAbsent(text, text);
+        return shared == null ? text : shared;
+    }
+    public static JSONObject toJson(Card card) { return toJson(card, false); }
+    /** The catalog cache also keeps the searchable rules text; trade files and drafts do not. */
+    public static JSONObject toJson(Card card, boolean withSearchText) {
         JSONObject json = new JSONObject().put("name", card.getName()).put("set", card.getSetCode())
                 .put("collector_number", card.getCollectorNumber()).put("id", card.getProviderId())
                 .put("lang", card.getLanguage()).put("rarity", card.getRarity()).put("artist", card.getArtist())
                 .put("reserved", card.isReserved()).put("frame_effects", card.getFrameEffects())
                 .put("finishes", card.getFinishes());
         json.put("price_observed_at",card.getPriceObservedAt());
+        if (withSearchText && !card.getSearchText().isEmpty()) json.put("search_text", card.getSearchText());
         JSONObject prices = new JSONObject();
         if (card.hasNormalPrice()) prices.put("usd", card.getPrice());
         if (card.hasFoilPrice()) prices.put("usd_foil", card.getFoilPrice());

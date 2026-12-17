@@ -35,7 +35,7 @@ public final class CardCodeParser {
                 number=number.substring(0,number.length()-1);
             }
         }
-        number=number.toLowerCase(Locale.ROOT);
+        number=number.toLowerCase(Locale.ROOT).replaceFirst("^0+(?=\\d)","");
         if (prefix!=null) number=prefix.toUpperCase(Locale.ROOT)+"-"+number;
         return forLookup(set,number,finish);
     }

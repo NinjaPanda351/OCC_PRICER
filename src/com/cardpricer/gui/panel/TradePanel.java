@@ -765,6 +765,14 @@ public class TradePanel extends JPanel {
         rateItem.addActionListener(e -> showChangeRateDialog());
         contextMenu.add(rateItem);
 
+        JMenuItem enlargeItem = new JMenuItem("View card image…");
+        enlargeItem.addActionListener(e -> {
+            int row = cardTable.getSelectedRow();
+            if (row >= 0) com.cardpricer.gui.dialog.CardLightbox.show(getParentWindow(),
+                    receivedCards.get(cardTable.convertRowIndexToModel(row)).getCard());
+        });
+        contextMenu.add(enlargeItem);
+
         JMenuItem scryfallItem = new JMenuItem("Open in Scryfall");
         scryfallItem.addActionListener(e -> {
             int row = cardTable.getSelectedRow();
@@ -1325,7 +1333,7 @@ public class TradePanel extends JPanel {
 
         // Feature 7: high-value confirmation — pause and verify before adding
         if (roundedPrice.compareTo(VintageUtil.HIGH_VALUE_THRESHOLD) >= 0) {
-            if (!confirmHighValueAdd(card, roundedPrice)) {
+            if (!confirmHighValueAdd(card, roundedPrice, previewFinish == null ? "" : previewFinish)) {
                 return;
             }
         }
@@ -1990,7 +1998,7 @@ public class TradePanel extends JPanel {
      * @param price the computed rounded price
      * @return {@code true} if the user confirmed; {@code false} to cancel
      */
-    private boolean confirmHighValueAdd(Card card, BigDecimal price) {
+    private boolean confirmHighValueAdd(Card card, BigDecimal price, String finish) {
         if (imagePopup != null) imagePopup.hide();
         JDialog dialog = new JDialog(getParentWindow(),
                 "Verify High-Value Card", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
@@ -2067,7 +2075,12 @@ public class TradePanel extends JPanel {
         info.add(setLabel);
         info.add(Box.createVerticalStrut(14));
         info.add(priceLabel);
-        info.add(Box.createVerticalStrut(14));
+        info.add(Box.createVerticalStrut(10));
+        JLabel evidenceLabel = new JLabel("<html><div style='width:260px'>"
+                + com.cardpricer.service.PriceEvidence.of(card, finish, false).html() + "</div></html>");
+        evidenceLabel.setFont(evidenceLabel.getFont().deriveFont(Font.PLAIN, 12f));
+        info.add(evidenceLabel);
+        info.add(Box.createVerticalStrut(10));
         info.add(promptLabel);
 
         // ── Bottom: buttons ───────────────────────────────────────────────────
@@ -2342,6 +2355,18 @@ public class TradePanel extends JPanel {
                 boolean isSelected, boolean hasFocus, int row, int column) {
             Component c = super.getTableCellRendererComponent(
                     table, value, isSelected, hasFocus, row, column);
+            setToolTipText(null);
+            if (table.convertColumnIndexToModel(column) == 5) {
+                int line = table.convertRowIndexToModel(row);
+                if (line >= 0 && line < tableModel.getRowCount()) {
+                    TradeItem item = tableModel.items().get(line);
+                    String condition = tableModel.conditions().get(line);
+                    boolean manual = item.getManualPrice() != null && condition.equals(item.getManualCondition());
+                    var evidence = com.cardpricer.service.PriceEvidence.of(item.getCard(), item.getFinishType(), manual);
+                    setToolTipText("<html><div style='width:280px'>" + evidence.html() + "</div></html>");
+                    if (evidence.warns()) setText(getText() + "  \u26A0");
+                }
+            }
             if (!isSelected) {
                 int modelRow = table.convertRowIndexToModel(row);
                 if (modelRow >= 0 && modelRow < rowPayouts.size()

@@ -31,6 +31,9 @@ public class CardSearchDialog extends JDialog {
     private final Preferences preferences = Preferences.userNodeForPackage(CardSearchDialog.class);
 
     private JTextField searchField;
+    /** What the results on screen are for; the box itself is emptied after Enter so the next search can be typed. */
+    private String activeQuery = "", activeSet = "";
+    private boolean settingSearchText;
     private JTextField setCodeField;
     private JComboBox<CardResultsView.Layout> layoutCombo;
     private JComboBox<String> finishCombo;
@@ -60,9 +63,9 @@ public class CardSearchDialog extends JDialog {
 
         initializeUI();
         javax.swing.event.DocumentListener changed = new javax.swing.event.DocumentListener() {
-            public void insertUpdate(javax.swing.event.DocumentEvent e) { scheduleSearch(); }
-            public void removeUpdate(javax.swing.event.DocumentEvent e) { scheduleSearch(); }
-            public void changedUpdate(javax.swing.event.DocumentEvent e) { scheduleSearch(); }
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) scheduleSearch(); }
+            public void removeUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) scheduleSearch(); }
+            public void changedUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) scheduleSearch(); }
         };
         searchField.getDocument().addDocumentListener(changed);
         setCodeField.getDocument().addDocumentListener(changed);
@@ -118,7 +121,7 @@ public class CardSearchDialog extends JDialog {
         searchField = new JTextField();
         searchField.setFont(searchField.getFont().deriveFont(16f));
         searchField.putClientProperty("JTextField.placeholderText", "Card name…");
-        searchField.addActionListener(e -> performSearch(false));
+        searchField.addActionListener(e -> searchAndClear());
         inputPanel.add(searchField, gbc);
 
         gbc.gridx = 1; gbc.weightx = 0; gbc.fill = GridBagConstraints.NONE;
@@ -271,9 +274,25 @@ public class CardSearchDialog extends JDialog {
 
     private void performSearch(boolean online) {
         if (searchTimer != null) searchTimer.stop();
+        String typed = searchField.getText().trim();
+        if (!typed.isEmpty() || activeQuery.isEmpty()) activeQuery = typed;
+        activeSet = setCodeField.getText();
         earlierPages.clear();
         pageOffset = 0;
         loadPage(online);
+    }
+
+    /** Enter: search now, keep the results on screen, and empty the box for the next card. */
+    private void searchAndClear() {
+        if (searchField.getText().trim().length() < 2) return;
+        performSearch(false);
+        setSearchText("");
+    }
+
+    private void setSearchText(String text) {
+        settingSearchText = true;
+        try { searchField.setText(text); }
+        finally { settingSearchText = false; }
     }
 
     private void changePage(boolean forward) {
@@ -289,13 +308,13 @@ public class CardSearchDialog extends JDialog {
     }
 
     private void loadPage(boolean online) {
-        String query = searchField.getText().trim();
+        String query = activeQuery;
         if (query.length() < 2) { scheduleSearch(); return; }
         selectButton.setEnabled(false);
         previousButton.setEnabled(false); nextButton.setEnabled(false);
         statusLabel.setText(online || CardSearchService.advanced(query) ? "Searching Scryfall..." : "Searching cards...");
         final int offset = pageOffset;
-        presenter.search(query, setCodeField.getText(), online, offset, PAGE_SIZE, result -> {
+        presenter.search(query, activeSet, online, offset, PAGE_SIZE, result -> {
             if (!isDisplayable()) return;
             var cards = result.cards().stream().map(card -> card.toCard()).toList();
             lastOnline = result.online();
@@ -310,7 +329,10 @@ public class CardSearchDialog extends JDialog {
             if (result.suggestedFinish() != null) finishCombo.setSelectedItem(switch (result.suggestedFinish()) {
                 case "F" -> "Foil"; case "E" -> "Etched"; case "S" -> "Surge Foil"; default -> "Normal";
             });
-            if (cards.isEmpty()) preview.show(null);
+            if (cards.isEmpty()) {
+                preview.show(null);
+                if (searchField.getText().isEmpty()) setSearchText(query); // nothing found: keep the text to correct
+            }
         }, failure -> {
             if (!isDisplayable()) return;
             results.setCards(java.util.List.of());
@@ -379,7 +401,7 @@ public class CardSearchDialog extends JDialog {
             card = next;
             if (next == null) details.setText("");
             else details.setText("<html><b>" + escape(CardResultsView.name(next)) + "</b><br>" + escape(CardResultsView.detail(next))
-                    + "<br>" + escape(CardResultsView.prices(next)) + "</html>");
+                    + "<br>" + escape(CardResultsView.prices(next)) + "<br><br>" + evidenceHtml() + "</html>");
             for (int i = 0; i < FINISHES.length; i++) finishButtons[i].setText(label(i));
             image.repaint();
         }
@@ -395,9 +417,35 @@ public class CardSearchDialog extends JDialog {
         private void syncFinish() {
             int index = finishCombo == null ? 0 : Math.max(0, finishCombo.getSelectedIndex());
             if (finishButtons[index] != null) finishButtons[index].setSelected(true);
+            refreshEvidence();
+        }
+
+        private static final String[] CODES = {"", "F", "E", "S"};
+        /** Where the price for the chosen finish comes from and how far to trust it. */
+        private String evidenceHtml() {
+            int index = finishCombo == null ? 0 : Math.max(0, finishCombo.getSelectedIndex());
+            return "<div style='width:" + com.formdev.flatlaf.util.UIScale.scale(IMAGE_WIDTH) + "px'>"
+                    + com.cardpricer.service.PriceEvidence.of(card, CODES[Math.min(index, CODES.length - 1)], false).html() + "</div>";
+        }
+        private void refreshEvidence() {
+            if (card == null) return;
+            details.setText("<html><b>" + escape(CardResultsView.name(card)) + "</b><br>" + escape(CardResultsView.detail(card))
+                    + "<br>" + escape(CardResultsView.prices(card)) + "<br><br>" + evidenceHtml() + "</html>");
         }
 
         private final class ImageArea extends JComponent {
+            ImageArea() {
+                setToolTipText("Click to enlarge");
+                addMouseListener(new java.awt.event.MouseAdapter() {
+                    @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                        if (SwingUtilities.isLeftMouseButton(e) && card != null && card.getImageUrl() != null)
+                            CardLightbox.show(CardSearchDialog.this, card);
+                    }
+                    @Override public void mouseEntered(java.awt.event.MouseEvent e) {
+                        setCursor(Cursor.getPredefinedCursor(card != null && card.getImageUrl() != null ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                    }
+                });
+            }
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
                 try {

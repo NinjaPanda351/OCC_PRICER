@@ -26,12 +26,16 @@ public class Card {
     public void setPriceObservedAt(String timestamp) { priceObservedAt=timestamp; }
     private String language = "en";
     private String facesJson;
+    private String searchText = "";
     private List<String> finishes = List.of();
 
     public String getProviderId() { return providerId; }
     public void setProviderId(String value) { providerId = value; }
     public String getLanguage() { return language; }
     public void setLanguage(String value) { language = value; }
+    /** Type line and rules text used only to search the catalog; empty for older catalog files. */
+    public String getSearchText() { return searchText; }
+    public void setSearchText(String value) { searchText = value==null ? "" : value; }
     public String getFacesJson() { return facesJson; }
     public void setFacesJson(String value) { facesJson = value; }
     public List<String> getFinishes() { return finishes; }
@@ -49,7 +53,7 @@ public class Card {
         card.myRarity = myRarity; card.myPrice = myPrice; card.myFoilPrice = myFoilPrice;
         card.myEtchedPrice = myEtchedPrice; card.myFrameEffects = new ArrayList<>(myFrameEffects);
         card.myArtist = myArtist; card.myImageUrl = myImageUrl; card.reserved = reserved;
-        card.providerId = providerId; card.language = language; card.facesJson = facesJson; card.finishes = finishes; card.cardKingdomPrices = cardKingdomPrices;
+        card.providerId = providerId; card.language = language; card.facesJson = facesJson; card.searchText = searchText; card.finishes = finishes; card.cardKingdomPrices = cardKingdomPrices;
         card.priceObservedAt=priceObservedAt;
         return card;
     }

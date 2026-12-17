@@ -26,6 +26,8 @@ public final class PriceCheckPanel extends JPanel {
     private final JLabel nameLabel=new JLabel("Find a card to see its prices");
     private final JLabel printingLabel=AppTheme.mutedLabel("Set, collector number and finish");
     private final JLabel statusLabel=AppTheme.mutedLabel("Enter a code, or press F2 to search by name.");
+    private final JLabel evidenceLabel=AppTheme.mutedLabel(" ");
+    private final JButton imageButton=AppTheme.secondaryButton("View image");
     private final JLabel marketLabel=new JLabel("—");
     private final JLabel priceLabel=new JLabel("—");
     private final JLabel creditLabel=new JLabel("—");
@@ -84,6 +86,9 @@ public final class PriceCheckPanel extends JPanel {
         details.add(identity,BorderLayout.NORTH);
         JPanel options=AppTheme.transparent(new WrapLayout(FlowLayout.LEFT,8,0));
         options.add(new JLabel("Finish"));options.add(finishCombo);options.add(new JLabel("Condition"));options.add(conditionCombo);
+        imageButton.setEnabled(false);imageButton.setToolTipText("Enlarge the card image: wheel zooms, drag pans, F flips");
+        imageButton.addActionListener(e -> com.cardpricer.gui.dialog.CardLightbox.show(SwingUtilities.getWindowAncestor(this),currentCard));
+        options.add(imageButton);
         finishCombo.getAccessibleContext().setAccessibleName("Price check finish");
         conditionCombo.getAccessibleContext().setAccessibleName("Price check condition");
         finishCombo.addActionListener(e -> updatePrices());conditionCombo.addActionListener(e -> updatePrices());
@@ -91,7 +96,9 @@ public final class PriceCheckPanel extends JPanel {
         ResponsiveGrid prices=new ResponsiveGrid(4,125,10);
         prices.add(priceTile("Market (NM)",marketLabel));prices.add(priceTile("Store price",priceLabel));
         prices.add(priceTile("Store credit",creditLabel));prices.add(priceTile("Check offer",checkLabel));
-        details.add(prices,BorderLayout.SOUTH);add(details,BorderLayout.CENTER);add(statusLabel,BorderLayout.SOUTH);
+        details.add(prices,BorderLayout.SOUTH);add(details,BorderLayout.CENTER);
+        JPanel notes=AppTheme.transparent(new BorderLayout(0,3));notes.add(evidenceLabel,BorderLayout.NORTH);notes.add(statusLabel,BorderLayout.SOUTH);
+        add(notes,BorderLayout.SOUTH);
         clearPrices();
 
         inputField.getDocument().addDocumentListener(new DocumentListener() {
@@ -144,7 +151,8 @@ public final class PriceCheckPanel extends JPanel {
     private void lookupCode() { lookupCode(false); }
 
     private void lookupCode(boolean clearLine) {
-        ParsedCode code=CardCodeParser.parse(inputField.getText().trim());
+        String typed=inputField.getText();
+        ParsedCode code=CardCodeParser.parse(typed.trim());
         if (code==null) return;
         cancelLookup();submittedLookup=clearLine;statusLabel.setText("Looking up card...");
         lookup.lookup(code,card -> {
@@ -152,6 +160,7 @@ public final class PriceCheckPanel extends JPanel {
             if (clearLine) showCard(card,code.finish);else displayCard(card,code.finish);
         },failure -> {
             submittedLookup=false;
+            if (clearLine && inputField.getText().isEmpty()) setInput(typed); // keep a mistyped code to correct
             if (currentCard==null) {
                 clearPrices();nameLabel.setText("Card not found");printingLabel.setText("Check the code or use Search name (F2).");
             }
@@ -161,7 +170,8 @@ public final class PriceCheckPanel extends JPanel {
         if (clearLine) {setInput("");inputField.requestFocusInWindow();}
     }
 
-    private void openNameSearch() { openNameSearch(false); }
+    /** F2 and the button behave like Enter: the card stays on screen and the line is empty for the next search. */
+    private void openNameSearch() { openNameSearch(true); }
 
     private void openNameSearch(boolean clearLine) {
         cancelLookup();
@@ -196,7 +206,7 @@ public final class PriceCheckPanel extends JPanel {
                 +"  •  "+(card.getRarity()==null ? "" : card.getRarity()));
         conditionCombo.setSelectedItem("NM");
         for(int i=0;i<FINISH_CODES.length;i++)if(FINISH_CODES[i].equalsIgnoreCase(finish))finishCombo.setSelectedIndex(i);
-        finishCombo.setEnabled(true);conditionCombo.setEnabled(true);updatePrices();
+        finishCombo.setEnabled(true);conditionCombo.setEnabled(true);imageButton.setEnabled(card.getImageUrl()!=null);updatePrices();
         scrollRectToVisible(new Rectangle(0,0,getWidth(),getHeight()));
     }
 
@@ -205,6 +215,7 @@ public final class PriceCheckPanel extends JPanel {
         String finish=FINISH_CODES[finishCombo.getSelectedIndex()];
         if (!TradeEntryPresenter.hasPrice(currentCard,finish)) {
             for(var label:new JLabel[]{marketLabel,priceLabel,creditLabel,checkLabel})label.setText("N/A");
+            showEvidence(finish);
             statusLabel.setText("No price for this finish. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish));return;
         }
         BigDecimal market=switch(finish) {
@@ -216,15 +227,23 @@ public final class PriceCheckPanel extends JPanel {
                 (String)conditionCombo.getSelectedItem());
         rates.refreshFromPublished();
         var offer=rates.computePayout(currentCard.getSetCode(),currentCard.getCollectorNumber(),currentCard.getName(),value);
+        showEvidence(finish);
         marketLabel.setText(money(market));priceLabel.setText(money(value));creditLabel.setText(money(offer.creditPayout()));checkLabel.setText(money(offer.checkPayout()));
         statusLabel.setText(com.cardpricer.util.SecretLair.needsLookUp(currentCard,finish) ? "Look up price. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish)
                 : (currentCard.isCardKingdomPrice(finish) ? "Card Kingdom price • " : "")+"Per card • "+conditionCombo.getSelectedItem()+" • "+finishCombo.getSelectedItem());
     }
 
+    /** Where the market price comes from and how far to trust it; the full reasons are in the tooltip. */
+    private void showEvidence(String finish) {
+        var evidence=com.cardpricer.service.PriceEvidence.of(currentCard,finish,false);
+        evidenceLabel.setText((evidence.warns() ? "\u26A0 " : "")+evidence.summary());
+        evidenceLabel.setToolTipText("<html><div style='width:280px'>"+evidence.html()+"</div></html>");
+    }
     private static String money(BigDecimal value) { return String.format(java.util.Locale.ROOT,"$%.2f",value); }
     private void clearPrices() {
         for(var label:new JLabel[]{marketLabel,priceLabel,creditLabel,checkLabel})label.setText("—");
         finishCombo.setEnabled(false);conditionCombo.setEnabled(false);
+        evidenceLabel.setText(" ");evidenceLabel.setToolTipText(null);
     }
     private void cancelLookup() {debounce.stop();lookup.cancel();submittedLookup=false;}
 }

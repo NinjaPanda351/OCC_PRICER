@@ -28,6 +28,9 @@ class CardSearchServiceTest {
         public boolean isLoaded() { return true; }
         public Optional<Card> lookup(String set,String number) { return cards.stream().filter(c->set.equalsIgnoreCase(c.getSetCode()) && number.equalsIgnoreCase(c.getCollectorNumber())).findFirst().map(Card::copy); }
         public CardNameIndex.Matches searchNames(String query,String set,int limit) { return index.search(query,set,limit); }
+        @Override public CardNameIndex.Matches searchNumber(String number,String set,String rarity,int limit,int offset) { return index.searchNumber(number,set,rarity,limit,offset); }
+        @Override public CardNameIndex.Matches searchText(String text,String set,int limit,int offset) { return index.searchText(text,set,limit,offset); }
+        @Override public CardNameIndex.Matches searchSimilar(String text,String set,int limit,int offset) { return index.searchSimilar(text,set,limit,offset); }
     }
     private static JSONObject result(Card... cards) { return new JSONObject().put("data",new JSONArray(Arrays.stream(cards).map(ProviderCardMapper::toJson).toList())).put("total_cards",cards.length); }
     private static ScryfallApiService offline() { return new ScryfallApiService() {
@@ -62,6 +65,34 @@ class CardSearchServiceTest {
         assertEquals("LEA",search.search("alpha lightning bolt","",false).get().cards().getFirst().identity().set());
         assertEquals("LEA",search.search("lightning bolt lea","",false).get().cards().getFirst().identity().set());
         assertEquals(3,search.search("lightning bolt","",false).get().total(),"A name that matches on its own is never reinterpreted");
+    }
+
+    private static Card withText(Card card,String text,String rarity) { card.setSearchText(text);card.setRarity(rarity);return card; }
+
+    @Test void collectorNumbersMatchWithOrWithoutLeadingZerosAndThePrintedLine() throws Exception {
+        var search=new CardSearchService(new Catalog(withText(card("Llanowar Elves","DOM","116"),"","common"),withText(card("Other Rare","ONE","116"),"","rare"),
+                withText(card("Star","ONE","116★"),"","rare"),withText(card("Else","ONE","117"),"","rare")),offline());
+        assertEquals("DOM",search.search("dom 0116","",false).get().cards().getFirst().identity().set(),"Exact code ignores leading zeros");
+        assertEquals(3,search.search("0116","",false).get().total(),"Every printing numbered 116, with or without a star");
+        assertEquals(3,search.search("o116","",false).get().total(),"A letter O stands for zero");
+        var common=search.search("C 0116","",false).get();
+        assertEquals(1,common.total());assertEquals("Llanowar Elves",common.cards().getFirst().name());
+        assertEquals(2,search.search("r 116 en","",false).get().total(),"The rarity letter and language narrow the line");
+        assertEquals(1,search.search("ONE 116 / 271 R","one",false).get().cards().stream().filter(c->c.identity().collectorNumber().equals("116")).count());
+        assertNull(CardSearchService.printedLine("lightning bolt"));
+        assertNull(CardSearchService.printedLine("3ed light bo"));
+    }
+
+    @Test void rulesTextAndTyposFindCardsWhenTheNameDoesNot() throws Exception {
+        var search=new CardSearchService(new Catalog(withText(card("Lightning Bolt","LEA","161"),"Instant Lightning Bolt deals 3 damage to any target.","common"),
+                withText(card("Serra Angel","LEA","42"),"Creature Angel Flying, vigilance","uncommon"),withText(card("Giant Growth","LEA","99"),"Instant Target creature gets +3/+3 until end of turn.","common"),
+                card("Counterspell","LEA","55")),offline());
+        var flying=search.search("flying vigilance","",false).get();
+        assertEquals(1,flying.total());assertEquals("Serra Angel",flying.cards().getFirst().name());
+        assertEquals(2,search.search("instant","",false).get().total());
+        assertEquals("Giant Growth",search.search("instant until end","",false).get().cards().getFirst().name());
+        assertEquals("Lightning Bolt",search.search("lightnig bolt","",false).get().cards().getFirst().name(),"One missing letter still finds it");
+        assertEquals("Counterspell",search.search("countrspell","",false).get().cards().getFirst().name());
     }
 
     @Test void resultsPageWithoutRepeatingPrintings() throws Exception {
