@@ -123,6 +123,20 @@ public class ScryfallCatalogService implements SearchableCardRepository {
         return snapshot==null ? new CardNameIndex.Matches(List.of(),0) : snapshot.names().search(query,set,limit,offset);
     }
 
+    @Override public CardNameIndex.Matches searchText(String query,String set,int limit,int offset) {
+        var snapshot=index;
+        return snapshot==null ? new CardNameIndex.Matches(List.of(),0) : snapshot.names().searchText(query,set,limit,offset);
+    }
+    @Override public CardNameIndex.Matches searchSimilar(String query,String set,int limit,int offset) {
+        var snapshot=index;
+        return snapshot==null ? new CardNameIndex.Matches(List.of(),0) : snapshot.names().searchSimilar(query,set,limit,offset);
+    }
+
+    @Override public CardNameIndex.Matches searchNumber(String number,String set,String rarityLetter,int limit,int offset) {
+        var snapshot=index;
+        return snapshot==null ? new CardNameIndex.Matches(List.of(),0) : snapshot.names().searchNumber(number,set,rarityLetter,limit,offset);
+    }
+
     // ── Key normalisation ─────────────────────────────────────────────────────
 
     /**
@@ -403,6 +417,6 @@ public class ScryfallCatalogService implements SearchableCardRepository {
         var previous = index.putIfAbsent(key, com.cardpricer.model.ProviderPrinting.from(card));
         if (previous != null && !previous.identity().providerId().equals(card.getProviderId()))
             throw new IllegalArgumentException("Ambiguous printing identity: " + key);
-        if (previous == null) cacheWriter.println(ProviderCardMapper.toJson(card));
+        if (previous == null) cacheWriter.println(ProviderCardMapper.toJson(card, true));
     }
 }

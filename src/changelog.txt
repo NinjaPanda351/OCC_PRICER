@@ -1,3 +1,9 @@
+v5.0.17
+- Card search finds cards by collector number with or without leading zeros ("0116"), by the line printed on the card ("C 0116", "o116", "ONE 116 EN"), by rules text ("flying vigilance") and despite typos ("lightnig bolt"). Rules-text search needs a catalog re-download to start working.
+- Every price shows how far to trust it: confidence, source and age in the trade table (hover Unit Price, a warning mark flags weak prices), the F2 preview, the home Price check and the high-value prompt.
+- Click the F2 preview image, use View image on the home Price check, or right-click a trade row to open a zoomable card image.
+- Pressing Enter in the F2 search or the home Price check keeps the results and empties the line for the next search.
+
 v5.0.16
 - Escape now cancels every dialog and prompt, as it does on the card search screen.
 

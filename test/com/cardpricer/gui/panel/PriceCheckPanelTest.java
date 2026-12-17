@@ -38,7 +38,7 @@ class PriceCheckPanelTest {
                 var action=bindings.get(KeyStroke.getKeyStroke(KeyEvent.VK_F2,0));
                 assertEquals(action,bindings.get(KeyStroke.getKeyStroke(KeyEvent.VK_F,InputEvent.CTRL_DOWN_MASK)));
                 panel.getActionMap().get(action).actionPerformed(new ActionEvent(panel,0,"F2"));
-                assertEquals("Example card",seen.get());assertEquals("TST 1f",input.getText());
+                assertEquals("Example card",seen.get());assertEquals("",input.getText(),"The line is empty for the next search");
                 assertEquals("$20.00",text(panel,"marketLabel"));assertEquals("$20.00",text(panel,"priceLabel"));
                 field(panel,"conditionCombo",JComboBox.class).setSelectedItem("LP");
                 assertEquals("$20.00",text(panel,"marketLabel"));assertEquals("$16.00",text(panel,"priceLabel"));

@@ -60,9 +60,40 @@ public final class CardSearchService {
                 var split=withSetWords(names,query,limit,offset);
                 if(split!=null) found=split;
             }
+            if(found.total()==0) {
+                // The line printed on the card ("C 0116", "ONE 0116 EN"), then rules text, then a typo-tolerant name.
+                var line=printedLine(query);
+                if(line!=null) found=names.searchNumber(line.number(),line.set().isEmpty() ? set : VintageUtil.resolveSetAlias(line.set()).toLowerCase(Locale.ROOT),line.rarity(),limit,offset);
+            }
+            if(found.total()==0) found=names.searchText(query,set,limit,offset);
+            if(found.total()==0) found=names.searchSimilar(query,set,limit,offset);
             return new Result(found.cards(),found.total(),false,null);
         }
         return new Result(List.of(),0,false,null);
+    }
+
+    /** A collector number with the other things printed beside it on a card. */
+    record PrintedLine(String number,String rarity,String set) {}
+    private static final Pattern PRINTED_NUMBER=Pattern.compile("(?i)[o0]*(\\d+)([a-z★†]?)");
+    /**
+     * Reads "C 0116", "o116", "ONE 0116 EN" or "116/271 R": zeros (or a letter O for one) before the number are dropped,
+     * a lone c/u/r/m/s is the rarity, "en" is the language, and one other short word is the set.
+     * Returns {@code null} unless there is exactly one number and nothing else that looks like a card name.
+     */
+    static PrintedLine printedLine(String query) {
+        String number=null,rarity="",set="";
+        for(String word:query.toLowerCase(Locale.ROOT).replaceAll("[•·|]"," ").split("[\\s/]+")) {
+            if(word.isEmpty() || word.equals("en")) continue;
+            var match=PRINTED_NUMBER.matcher(word);
+            if(match.matches() && !(word.length()==1 && !Character.isDigit(word.charAt(0)))) {
+                if(number!=null) { if(!word.matches("\\d+")) return null;continue; } // "116/271": the second is the set size
+                number=match.group(1).replaceFirst("^0+(?=\\d)","")+match.group(2);
+            }
+            else if(word.length()==1 && "curmsb".contains(word) && rarity.isEmpty()) rarity=word;
+            else if(set.isEmpty() && word.matches("[a-z0-9]{2,6}")) set=word;
+            else return null;
+        }
+        return number==null ? null : new PrintedLine(number,rarity,set);
     }
 
     /** Tries leading words, then trailing words, as a set code or name; returns the first split that finds cards. */
