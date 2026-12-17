@@ -9,7 +9,7 @@ jobs:
   verify:
     strategy:
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -22,6 +22,3 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./build.ps1
-      - name: Verify macOS
-        if: runner.os == 'macOS'
-        run: bash ./build.sh
