@@ -96,7 +96,7 @@ class CsvExportTest {
             var rows = parse(Files.readString(Path.of(filename)));
             assertEquals(2, rows.size());
             assertEquals(19, rows.getFirst().size());
-            assertEquals(List.of("1", "5", "5.2", "", "TST 12", "", "", "Éowynɕ \"Shieldmaiden\"\r\nSecond line", "", "3", "", "", "",
+            assertEquals(List.of("1", "05", "5.2", "", "TST 12", "", "", "Éowynɕ \"Shieldmaiden\"\r\nSecond line", "", "3", "", "", "",
                     "50.13", "", "", "150.39", "TAX", "100.25"), rows.get(1).toList());
             assertEquals("COST", rows.getFirst().get(13));
             assertEquals("EXTENDED COST", rows.getFirst().get(16));

@@ -618,6 +618,7 @@ public class FileManagerPanel extends JPanel {
         historySearchField.setToolTipText("<html>Every word must appear in the receipt, customer, team member or date.<br>"
                 + "\"exact phrase\"  -exclude  customer:smith  trader:ana  payment:check<br>"
                 + "date:2026-12  after:2026-12-01  before:2026-12-31  total&gt;100  cards&lt;=20<br>"
+                + "price:fallback (a worn-condition price used the percentage fallback)  price:tcgplayer<br>"
                 + "Use Advanced for a form.</html>");
         historySearchField.putClientProperty("JTextField.placeholderText", "Search trades and receipts");
         historySearchField.putClientProperty("JTextField.showClearButton", true);

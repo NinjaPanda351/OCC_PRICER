@@ -89,6 +89,7 @@ public class TradePanel extends JPanel {
         {"Ctrl+L / [Paste List]",   "Paste a list of card codes to import at once"},
         {"F4 / [Vintage]", "Show vintage set code reference"},
         {"F1 / [?]",       "Show this help dialog"},
+        {"Alt+1 ... Alt+5", "Table focused: set selected rows to NM, LP, MP, HP, DMG (also sets the 'New cards' condition)"},
         {"--- Code Formats", ""},
         {"TDM 3",          "Normal finish (set code + number)"},
         {"TDM 3f",         "Foil finish"},
@@ -121,6 +122,7 @@ public class TradePanel extends JPanel {
     private long previewGeneration;
     private com.cardpricer.gui.panel.trade.TradeEntryPresenter entryPresenter;
     private boolean batchingCards;
+    private JComboBox<String> workingConditionCombo;
     private javax.swing.Timer syncTimer;
     private final JLabel syncStatusLabel = new JLabel("Trades saved locally; shared sync starts in the background.");
     private List<TradeItem> receivedCards;
@@ -138,6 +140,10 @@ public class TradePanel extends JPanel {
 
     // Summary and payment sub-panels
     private final TradeSummaryPanel summaryPanel = new TradeSummaryPanel();
+    private final JLabel flagsLabel = new JLabel();
+    private final JButton nextFlagButton = new JButton("Next");
+    private final JPanel flagsRow = AppTheme.transparent(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private java.util.List<com.cardpricer.gui.panel.trade.TradeFlags.Flag> flaggedRows = java.util.List.of();
     private PaymentTypePanel paymentTypePanel;
     private JPanel entryTop;
     private JPanel entryWorkspace;
@@ -480,6 +486,12 @@ public class TradePanel extends JPanel {
         addCardButton.setIcon(new com.cardpricer.gui.AppIcon(com.cardpricer.gui.AppIcon.Kind.PLUS, 17));
         addCardButton.addActionListener(e -> fetchPreviewAndAdd());
         inputPanel.add(addCardButton, BorderLayout.EAST);
+        workingConditionCombo = new JComboBox<>(CardConstants.CONDITIONS);
+        workingConditionCombo.setToolTipText("Condition for new cards added from the code field. Changing a row's condition updates this; reset to NM here.");
+        JPanel workingConditionPanel = AppTheme.transparent(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        workingConditionPanel.add(AppTheme.mutedLabel("New cards:"));
+        workingConditionPanel.add(workingConditionCombo);
+        inputPanel.add(workingConditionPanel, BorderLayout.WEST);
 
         cardCodeField.addKeyListener(new KeyAdapter() {
             @Override
@@ -555,6 +567,16 @@ public class TradePanel extends JPanel {
         // Table with checkbox, Condition, Qty, Unit Price, Total, and Rate columns
         String[] columns = {"☑", "Code", "Card Name", "Condition", "Qty", "Unit Price", "Total", "Rate"};
         tableModel = new com.cardpricer.gui.panel.trade.TradeTableModel();
+        workingConditionCombo.setSelectedItem(tableModel.getWorkingCondition());
+        workingConditionCombo.addActionListener(e -> {
+            String chosen = (String) workingConditionCombo.getSelectedItem();
+            if (chosen != null && !chosen.equals(tableModel.getWorkingCondition())) tableModel.setWorkingCondition(chosen);
+            cardCodeField.requestFocusInWindow();
+        });
+        tableModel.addTableModelListener(e -> {
+            if (!tableModel.getWorkingCondition().equals(workingConditionCombo.getSelectedItem()))
+                workingConditionCombo.setSelectedItem(tableModel.getWorkingCondition());
+        });
         receivedCards = tableModel.items(); cardConditions = tableModel.conditions(); rowPayouts = tableModel.payouts();
 
         cardTable = new com.cardpricer.gui.EmptyStateTable(tableModel, "Your next trade starts here", "Add a card code above, search by name, or paste a list.");
@@ -570,7 +592,8 @@ public class TradePanel extends JPanel {
         cardTable.getColumnModel().getColumn(7).setPreferredWidth(110); // Rate
 
         cardTable.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        cardTable.setToolTipText("Ctrl-click or Shift-click to highlight multiple cards. Remove selected removes highlighted or checked cards.");
+        cardTable.setToolTipText("Ctrl-click or Shift-click to highlight multiple cards. Alt+1..Alt+5 set condition NM/LP/MP/HP/DMG on selected rows. Remove selected removes highlighted or checked cards.");
+        com.cardpricer.gui.panel.trade.ConditionShortcuts.install(cardTable, tableModel);
 
         // Show card art only while hovering over the Card Name column.
         cardTable.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
@@ -892,7 +915,12 @@ public class TradePanel extends JPanel {
 
     private JPanel createBottomPanel() {
         JPanel panel = AppTheme.transparent(new BorderLayout(0, 8));
-        panel.add(summaryPanel, BorderLayout.NORTH);
+        JPanel top = AppTheme.transparent(new BorderLayout(0, 4));
+        flagsLabel.setForeground(new Color(214, 140, 0));
+        nextFlagButton.addActionListener(e -> selectNextFlagged());
+        flagsRow.add(flagsLabel); flagsRow.add(nextFlagButton); flagsRow.setVisible(false);
+        top.add(flagsRow, BorderLayout.NORTH); top.add(summaryPanel, BorderLayout.CENTER);
+        panel.add(top, BorderLayout.NORTH);
         JPanel actions = AppTheme.transparent(new BorderLayout(8, 0));
         JPanel tools = AppTheme.transparent(new com.cardpricer.gui.WrapLayout(FlowLayout.LEFT, 6, 0));
         JButton search = AppTheme.secondaryButton("Search");
@@ -1343,7 +1371,7 @@ public class TradePanel extends JPanel {
         }
 
 
-        tableModel.addTrade(item, "NM", roundedPrice);
+        tableModel.addTradeAtWorkingCondition(item, roundedPrice);
         refreshSummary();
 
         // Track undo state for the card just added
@@ -1729,8 +1757,51 @@ public class TradePanel extends JPanel {
         var totals=tableModel.summary(this::payoutFor);
         paymentTypePanel.setTotal(totals.market(),totals.credit(),totals.check());
         summaryPanel.update(totals.market(),totals.quantity(),paymentTypePanel.getPaymentType(),totals.credit(),totals.check());
+        updateFlagged();
         if(cardTable!=null) cardTable.repaint();
     }
+
+    private java.util.List<com.cardpricer.gui.panel.trade.TradeFlags.Flag> scanFlagged() {
+        return com.cardpricer.gui.panel.trade.TradeFlags.scan(tableModel, com.cardpricer.service.CardKingdomPrices.shared()::retail);
+    }
+
+    private void updateFlagged() {
+        flaggedRows = scanFlagged();
+        flagsLabel.setText(com.cardpricer.gui.panel.trade.TradeFlags.summary(flaggedRows.size()));
+        flagsRow.setVisible(!flaggedRows.isEmpty());
+        flagsRow.revalidate();
+    }
+
+    private void selectNextFlagged() {
+        int current = cardTable.getSelectedRow() < 0 ? -1 : cardTable.convertRowIndexToModel(cardTable.getSelectedRow());
+        selectModelRow(com.cardpricer.gui.panel.trade.TradeFlags.next(flaggedRows, current));
+    }
+
+    private void selectModelRow(int modelRow) {
+        if (modelRow < 0) return;
+        int view = cardTable.convertRowIndexToView(modelRow);
+        if (view < 0) return;
+        cardTable.setRowSelectionInterval(view, view);
+        cardTable.scrollRectToVisible(cardTable.getCellRect(view, 0, true));
+    }
+
+    /** True to continue saving. Only asks when the preference is on and something is flagged. */
+    private boolean confirmFlagged() {
+        if (!PreferencesPanel.askBeforeSavingFlagged()) return true;
+        refreshSummary();
+        var flags = scanFlagged();
+        if (flags.isEmpty()) return true;
+        var text = new StringBuilder("<html><div style='width:420px'><b>These cards have prices worth a second look:</b><ul>");
+        for (var f : flags) text.append("<li>").append(escapeHtml(f.cardName())).append(": ").append(escapeHtml(f.reason())).append("</li>");
+        text.append("</ul></div></html>");
+        int choice = JOptionPane.showOptionDialog(getParentWindow(), new JLabel(text.toString()), "Flagged prices",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, new Object[]{"Save anyway", "Review"}, "Review");
+        if (choice == 0) return true;
+        selectModelRow(flags.get(0).row());
+        return false;
+    }
+
+    private static String escapeHtml(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
 
     // -------------------------------------------------------------------------
     // Actions
@@ -1809,6 +1880,7 @@ public class TradePanel extends JPanel {
             return;
         }
         if (!requireTradeDetails(draft)) return;
+        if (!confirmFlagged()) return;
         boolean correction=editingRevision!=null;
         autosaveTimer.stop();
         try {
@@ -2378,8 +2450,11 @@ public class TradePanel extends JPanel {
                     var conditionQuote = tableModel.quoteAt(line);
                     String conditionNote = conditionQuote == null || conditionQuote.basis() == com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT
                             ? "" : "<br><br><b>Condition price</b><br>" + conditionQuote.note();
-                    setToolTipText("<html><div style='width:280px'>" + evidence.html() + conditionNote + "</div></html>");
-                    if (evidence.warns()) setText(getText() + "  \u26A0");
+                    String buy = com.cardpricer.gui.panel.trade.TradeFlags.buyRateReason(tableModel.payouts().get(line) == null ? null
+                            : tableModel.payouts().get(line).creditPayout(), com.cardpricer.service.CardKingdomPrices.shared().retail(item.getCard(), item.getFinishType()));
+                    String buyNote = buy == null ? "" : "<br><br><b>" + buy + "</b>";
+                    setToolTipText("<html><div style='width:280px'>" + evidence.html() + conditionNote + buyNote + "</div></html>");
+                    if (evidence.warns() || buy != null) setText(getText() + "  \u26A0");
                 }
             }
             if (!isSelected) {

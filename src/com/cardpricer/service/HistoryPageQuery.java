@@ -12,20 +12,33 @@ final class HistoryPageQuery {
         try(var s=c.createStatement()) {
             s.execute("CREATE TABLE IF NOT EXISTS history_listing(source TEXT PRIMARY KEY REFERENCES history_entries(source) ON DELETE CASCADE,"
                     +"record_key TEXT NOT NULL,filename TEXT NOT NULL,date TEXT NOT NULL,revision INTEGER NOT NULL,payment TEXT NOT NULL,"
-                    +"total_cents INTEGER NOT NULL,cards INTEGER NOT NULL,scope TEXT NOT NULL,kind TEXT NOT NULL)");
+                    +"total_cents INTEGER NOT NULL,cards INTEGER NOT NULL,scope TEXT NOT NULL,kind TEXT NOT NULL,price_flags TEXT NOT NULL DEFAULT '')");
+            boolean has=false;
+            try(var rows=s.executeQuery("PRAGMA table_info(history_listing)")) { while(rows.next()) has|="price_flags".equals(rows.getString("name")); }
+            if(!has) s.execute("ALTER TABLE history_listing ADD COLUMN price_flags TEXT NOT NULL DEFAULT ''");
             s.execute("CREATE INDEX IF NOT EXISTS history_listing_date ON history_listing(date DESC,record_key,source)");
             s.execute("CREATE INDEX IF NOT EXISTS history_listing_key ON history_listing(record_key,revision DESC)");
         }
     }
-    static void put(Connection c,String source,String scope,String kind,TradeRecord r) throws SQLException {
-        try(var s=c.prepareStatement("INSERT INTO history_listing VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source) DO UPDATE SET "
+    static void put(Connection c,String source,String scope,String kind,TradeRecord r,String body) throws SQLException {
+        try(var s=c.prepareStatement("INSERT INTO history_listing VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source) DO UPDATE SET "
                 +"record_key=excluded.record_key,filename=excluded.filename,date=excluded.date,revision=excluded.revision,payment=excluded.payment,"
-                +"total_cents=excluded.total_cents,cards=excluded.cards,scope=excluded.scope,kind=excluded.kind")) {
+                +"total_cents=excluded.total_cents,cards=excluded.cards,scope=excluded.scope,kind=excluded.kind,price_flags=excluded.price_flags")) {
             s.setString(1,source);s.setString(2,r.historyKey());s.setString(3,Path.of(r.filename).getFileName().toString());
             s.setString(4,r.date.format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSSSS")));
             s.setLong(5,r.revision);s.setString(6,r.paymentMethod.toLowerCase(Locale.ROOT));
-            s.setLong(7,r.totalValue.movePointRight(2).longValueExact());s.setInt(8,r.totalCards);s.setString(9,scope);s.setString(10,kind);s.executeUpdate();
+            s.setLong(7,r.totalValue.movePointRight(2).longValueExact());s.setInt(8,r.totalCards);s.setString(9,scope);s.setString(10,kind);s.setString(11,priceFlags(body));s.executeUpdate();
         }
+    }
+    /** Space-delimited markers found in a receipt's {@code Price:} lines, e.g. {@code " fallback tcgplayer "}. */
+    static String priceFlags(String body) {
+        boolean fallback=false,tcg=false;
+        for(String line:body.split("\\R")) {
+            String t=line.strip();
+            if(!t.startsWith("Price:")) continue;
+            fallback|=t.contains("(fallback");tcg|=t.contains("\u00b7 TCGplayer");
+        }
+        return (fallback ? " fallback " : "")+(tcg ? (fallback ? "" : " ")+"tcgplayer " : "");
     }
     private static String eligible(String alias) {
         return "("+alias+".kind='managed' OR ("+alias+".kind='receipt' AND "+alias+".scope IN (?,?)) OR ("+alias+".kind='revision' AND "+alias+".scope=?))";

@@ -32,6 +32,7 @@ public final class PriceCheckPanel extends JPanel {
     private final JLabel priceLabel=new JLabel("—");
     private final JLabel creditLabel=new JLabel("—");
     private final JLabel checkLabel=new JLabel("—");
+    private final JPanel comparisonRow=AppTheme.transparent(new WrapLayout(FlowLayout.LEFT,16,2));
     private final JComboBox<String> finishCombo=new JComboBox<>(new String[]{"Normal","Foil","Etched","Surge foil"});
     private final JComboBox<String> conditionCombo=new JComboBox<>(new String[]{"NM","LP","MP","HP","DMG"});
     private final TradeEntryPresenter lookup;
@@ -97,7 +98,9 @@ public final class PriceCheckPanel extends JPanel {
         ResponsiveGrid prices=new ResponsiveGrid(4,125,10);
         prices.add(priceTile("Market (NM)",marketLabel));prices.add(priceTile("Store price",priceLabel));
         prices.add(priceTile("Store credit",creditLabel));prices.add(priceTile("Check offer",checkLabel));
-        details.add(prices,BorderLayout.SOUTH);add(details,BorderLayout.CENTER);
+        JPanel priceBlock=AppTheme.transparent(new BorderLayout(0,6));
+        priceBlock.add(prices,BorderLayout.CENTER);priceBlock.add(comparisonRow,BorderLayout.SOUTH);
+        details.add(priceBlock,BorderLayout.SOUTH);add(details,BorderLayout.CENTER);
         JPanel notes=AppTheme.transparent(new BorderLayout(0,3));notes.add(evidenceLabel,BorderLayout.NORTH);notes.add(statusLabel,BorderLayout.SOUTH);
         add(notes,BorderLayout.SOUTH);
         clearPrices();
@@ -218,7 +221,7 @@ public final class PriceCheckPanel extends JPanel {
         String finish=FINISH_CODES[finishCombo.getSelectedIndex()];
         if (!TradeEntryPresenter.hasPrice(currentCard,finish)) {
             for(var label:new JLabel[]{marketLabel,priceLabel,creditLabel,checkLabel})label.setText("N/A");
-            showEvidence(finish);
+            showEvidence(finish);showComparison(finish,null);
             statusLabel.setText("No price for this finish. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish));return;
         }
         BigDecimal market=switch(finish) {
@@ -230,7 +233,7 @@ public final class PriceCheckPanel extends JPanel {
         BigDecimal value=quote.value();
         rates.refreshFromPublished();
         var offer=rates.computePayout(currentCard.getSetCode(),currentCard.getCollectorNumber(),currentCard.getName(),value);
-        showEvidence(finish);
+        showEvidence(finish);showComparison(finish,market);
         if (quote.basis()!=com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT) {
             evidenceLabel.setText((quote.flagged() ? "\u26A0 " : "")+evidenceLabel.getText()+" • "+quote.note());
             evidenceLabel.setToolTipText(evidenceLabel.getToolTipText().replace("</div></html>","<br><br><b>Condition price</b><br>"+quote.note()+"</div></html>"));
@@ -246,11 +249,25 @@ public final class PriceCheckPanel extends JPanel {
         evidenceLabel.setText((evidence.warns() ? "\u26A0 " : "")+evidence.summary());
         evidenceLabel.setToolTipText("<html><div style='width:280px'>"+evidence.html()+"</div></html>");
     }
+    /** Scryfall, TCGplayer and Card Kingdom prices for the chosen finish and condition, side by side. */
+    private void showComparison(String finish,BigDecimal market) {
+        comparisonRow.removeAll();
+        var entries=PriceComparison.build(currentCard,finish,(String)conditionCombo.getSelectedItem(),market,
+                TcgConditionPrices.shared(),CardKingdomPrices.shared());
+        for(var entry:entries) {
+            JLabel label=new JLabel("<html><span style='color:gray'>"+entry.label()+"</span>&nbsp; <b>"+entry.text()+"</b></html>");
+            label.setFont(label.getFont().deriveFont(12f));
+            label.setToolTipText(entry.tooltip());
+            comparisonRow.add(label);
+        }
+        comparisonRow.revalidate();comparisonRow.repaint();
+    }
     private static String money(BigDecimal value) { return String.format(java.util.Locale.ROOT,"$%.2f",value); }
     private void clearPrices() {
         for(var label:new JLabel[]{marketLabel,priceLabel,creditLabel,checkLabel})label.setText("—");
         finishCombo.setEnabled(false);conditionCombo.setEnabled(false);
         evidenceLabel.setText(" ");evidenceLabel.setToolTipText(null);
+        comparisonRow.removeAll();comparisonRow.revalidate();comparisonRow.repaint();
     }
     private void cancelLookup() {debounce.stop();lookup.cancel();submittedLookup=false;}
 }

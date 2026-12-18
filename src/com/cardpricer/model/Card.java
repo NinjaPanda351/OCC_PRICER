@@ -34,7 +34,7 @@ public class Card {
     public void setProviderId(String value) { providerId = value; }
     public String getLanguage() { return language; }
     public void setLanguage(String value) { language = value; }
-    /** Type line and rules text used only to search the catalog; empty for older catalog files. */
+    /** Rules text (no type line) used only to search the catalog; empty for older catalog files. */
     public String getSearchText() { return searchText; }
     public void setSearchText(String value) { searchText = value==null ? "" : value; }
     /** TCGplayer product ids (normal/foil, and etched), empty in catalogs saved before they were kept. */

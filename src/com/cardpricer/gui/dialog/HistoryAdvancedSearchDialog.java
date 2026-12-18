@@ -24,6 +24,7 @@ public final class HistoryAdvancedSearchDialog {
         JTextField from = new JTextField(10), to = new JTextField(10);
         JTextField minTotal = new JTextField(8), maxTotal = new JTextField(8), minCards = new JTextField(8), maxCards = new JTextField(8);
         JComboBox<String> payment = new JComboBox<>(new String[]{"Any", "Credit", "Check", "Partial", "Inventory"});
+        JCheckBox fallbackPrice = new JCheckBox("Has a fallback (percentage) price"), tcgPrice = new JCheckBox("Has a TCGplayer condition price");
         words.setToolTipText("Every word must appear somewhere in the receipt, in any order");
         phrase.setToolTipText("This exact text must appear, for example a full card name");
         excluded.setToolTipText("Hide trades containing any of these words");
@@ -43,6 +44,7 @@ public final class HistoryAdvancedSearchDialog {
         row = line(form, c, row, "Date from", pair(from, "to", to));
         row = line(form, c, row, "Total $ from", pair(minTotal, "to", maxTotal));
         row = line(form, c, row, "Number of cards", pair(minCards, "to", maxCards));
+        row = line(form, c, row, "Condition prices", pair2(fallbackPrice, tcgPrice));
         c.gridx = 0; c.gridy = row; c.gridwidth = 2;
         JLabel tip = new JLabel("<html><span style='color:gray'>Leave a field empty to ignore it. Typed shortcuts also work in the search box:<br>"
                 + "customer:smith  trader:ana  payment:check  date:2026-12  total&gt;100  cards&lt;=20  -word  \"exact phrase\"</span></html>");
@@ -64,6 +66,8 @@ public final class HistoryAdvancedSearchDialog {
             if (payment.getSelectedIndex() > 0) terms.add("payment:" + payment.getSelectedItem().toString().toLowerCase());
             if (!from.getText().isBlank()) terms.add("after:" + from.getText().trim());
             if (!to.getText().isBlank()) terms.add("before:" + to.getText().trim());
+            if (fallbackPrice.isSelected()) terms.add("price:fallback");
+            if (tcgPrice.isSelected()) terms.add("price:tcgplayer");
             number(terms, "total", ">=", minTotal.getText()); number(terms, "total", "<=", maxTotal.getText());
             number(terms, "cards", ">=", minCards.getText()); number(terms, "cards", "<=", maxCards.getText());
             return String.join(" ", terms);
@@ -79,6 +83,12 @@ public final class HistoryAdvancedSearchDialog {
     private static JPanel pair(JTextField first, String between, JTextField second) {
         JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         panel.add(first); panel.add(new JLabel(between)); panel.add(second);
+        return panel;
+    }
+
+    private static JPanel pair2(JComponent first, JComponent second) {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        panel.add(first); panel.add(second);
         return panel;
     }
 

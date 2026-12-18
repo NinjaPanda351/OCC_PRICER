@@ -32,8 +32,8 @@ final class HistoryIndex {
 
     static void upgradeListing(Connection c) throws SQLException {
         HistoryPageQuery.create(c);
-        try(var s=c.createStatement();var rows=s.executeQuery("SELECT source,scope,kind,metadata FROM history_entries")) {
-            while(rows.next()) HistoryPageQuery.put(c,rows.getString(1),rows.getString(2),rows.getString(3),record(rows.getString(4)));
+        try(var s=c.createStatement();var rows=s.executeQuery("SELECT source,scope,kind,metadata,body FROM history_entries")) {
+            while(rows.next()) HistoryPageQuery.put(c,rows.getString(1),rows.getString(2),rows.getString(3),record(rows.getString(4)),rows.getString(5));
         }
     }
 
@@ -56,7 +56,7 @@ final class HistoryIndex {
             s.setString(1,source);s.setString(2,scope);s.setString(3,kind);s.setString(4,stamp);
             s.setString(5,metadata(r).toString());s.setString(6,loaded.body());s.setString(7,search);s.executeUpdate();
         }
-        HistoryPageQuery.put(c,source,scope,kind,r);
+        HistoryPageQuery.put(c,source,scope,kind,r,loaded.body());
     }
     List<Entry> entries(String scope,String kind) throws SQLException {
         var result=new ArrayList<Entry>();

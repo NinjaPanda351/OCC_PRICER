@@ -53,6 +53,12 @@ public class PriceCheckDialog extends JDialog {
     private JRadioButton surgeRadio;
     private JRadioButton etchedRadio;
     private JButton addButton;
+    private JLabel evidenceLabel;
+    private JLabel conditionNoteLabel;
+    private JButton imageButton;
+    private JComboBox<String> conditionCombo;
+    private final com.cardpricer.service.ConditionPricing conditions =
+            com.cardpricer.service.ConditionPricing.standard(new com.cardpricer.service.PricingService());
     private JLabel statusLabel;
 
     private PriceCheckDialog(Window owner, BiPredicate<Card, String> onAddToTrade) {
@@ -150,6 +156,14 @@ public class PriceCheckDialog extends JDialog {
         addInfoRow(infoPanel, gbc, row++, "Normal",       normalPriceLabel);
         addInfoRow(infoPanel, gbc, row++, "Foil",         foilPriceLabel);
         addInfoRow(infoPanel, gbc, row++, "Etched",       etchedPriceLabel);
+        evidenceLabel = new JLabel(" ");
+        evidenceLabel.setFont(evidenceLabel.getFont().deriveFont(11f));
+        evidenceLabel.setForeground(UIManager.getColor("Label.disabledForeground"));
+        addInfoRow(infoPanel, gbc, row++, "Confidence", evidenceLabel);
+        conditionNoteLabel = new JLabel(" ");
+        conditionNoteLabel.setFont(conditionNoteLabel.getFont().deriveFont(11f));
+        conditionNoteLabel.setForeground(UIManager.getColor("Label.disabledForeground"));
+        addInfoRow(infoPanel, gbc, row++, "Condition price", conditionNoteLabel);
 
         // Separator
         gbc.gridx = 0; gbc.gridy = row++; gbc.gridwidth = 2;
@@ -181,6 +195,16 @@ public class PriceCheckDialog extends JDialog {
         finishPanel.add(foilRadio);
         finishPanel.add(surgeRadio);
         finishPanel.add(etchedRadio);
+
+        finishPanel.add(new JLabel("Condition:"));
+        conditionCombo = new JComboBox<>(new String[]{"NM", "LP", "MP", "HP", "DMG"});
+        conditionCombo.addActionListener(e -> updateOfferDisplay());
+        finishPanel.add(conditionCombo);
+        imageButton = AppTheme.secondaryButton("View image");
+        imageButton.setEnabled(false);
+        imageButton.setToolTipText("Enlarge the card image: wheel zooms, drag pans, F flips");
+        imageButton.addActionListener(e -> CardLightbox.show(this, currentCard));
+        finishPanel.add(imageButton);
 
         java.awt.event.ActionListener radioListener = e -> updateOfferDisplay();
         normalRadio.addActionListener(radioListener);
@@ -287,6 +311,8 @@ public class PriceCheckDialog extends JDialog {
 
     private void onCardFetched(Card card, String initialFinish) {
         com.cardpricer.service.CardKingdomPrices.shared().fill(card);
+        com.cardpricer.service.TcgConditionPrices.shared().prefetch(card);
+        imageButton.setEnabled(card.getImageUrl() != null);
         nameLabel.setText(card.getName());
 
         String rarity = card.getRarity() != null
@@ -354,7 +380,10 @@ public class PriceCheckDialog extends JDialog {
             return;
         }
 
-        selectedPrice = new com.cardpricer.service.PricingService().applyPricingRules(selectedPrice, currentCard.getRarity());
+        String finishCode = etchedRadio.isSelected() ? "E" : surgeRadio.isSelected() ? "S" : foilRadio.isSelected() ? "F" : "";
+        var quote = conditions.quote(currentCard, finishCode, (String) conditionCombo.getSelectedItem(), selectedPrice);
+        selectedPrice = quote.value();
+        showEvidence(finishCode, quote);
         BuyRateService.PayoutResult payout = buyRateService.computePayout(
                 currentCard.getSetCode(),
                 currentCard.getCollectorNumber(),
@@ -366,6 +395,15 @@ public class PriceCheckDialog extends JDialog {
 
         creditOfferLabel.setText(String.format(java.util.Locale.ROOT, "$%.2f  (%d%%)", payout.creditPayout(), creditPct));
         checkOfferLabel .setText(String.format(java.util.Locale.ROOT, "$%.2f  (%d%%)", payout.checkPayout(),  checkPct));
+    }
+
+    private void showEvidence(String finish, com.cardpricer.service.ConditionPricing.Quote quote) {
+        var evidence = com.cardpricer.service.PriceEvidence.of(currentCard, finish, false);
+        evidenceLabel.setText((evidence.warns() ? "\u26A0 " : "") + evidence.summary());
+        evidenceLabel.setToolTipText("<html><div style='width:280px'>" + evidence.html() + "</div></html>");
+        boolean nearMint = quote.basis() == com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT;
+        conditionNoteLabel.setText(nearMint ? " " : (quote.flagged() ? "\u26A0 " : "") + quote.note());
+        conditionNoteLabel.setToolTipText(nearMint ? null : quote.note());
     }
 
     private void doAddToTrade() {
@@ -410,6 +448,10 @@ public class PriceCheckDialog extends JDialog {
         etchedPriceLabel.setText("\u2014");
         creditOfferLabel.setText("\u2014");
         checkOfferLabel .setText("\u2014");
+        evidenceLabel.setText(" ");evidenceLabel.setToolTipText(null);
+        conditionNoteLabel.setText(" ");conditionNoteLabel.setToolTipText(null);
+        imageButton.setEnabled(false);
+        conditionCombo.setSelectedItem("NM");
         normalRadio.setEnabled(true);
         foilRadio  .setEnabled(true);
         surgeRadio.setEnabled(true);

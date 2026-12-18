@@ -99,7 +99,10 @@ public final class TradeApplicationService {
             var allocation = settlement.lines().get(i);
             text.append(i + 1).append(". ").append(line.card().getName()).append('\n')
                     .append("   Printing: ").append(line.printing().set()).append(" #").append(line.printing().collectorNumber())
-                    .append(" | ").append(line.finish()).append(" | ").append(line.condition()).append('\n')
+                    .append(" | ").append(line.finish()).append(" | ").append(line.condition()).append('\n');
+            String basis = priceBasisText(line);
+            if (!basis.isEmpty()) text.append("   Price: ").append(basis).append('\n');
+            text
                     .append("   Quantity: ").append(line.quantity()).append(" | Market each: ").append(money(line.valuation()))
                     .append(" | Market total: ").append(money(allocation.line().market())).append('\n')
                     .append("   Payout: ").append(money(allocation.cost())).append(" (Credit ").append(money(allocation.credit()))
@@ -112,6 +115,15 @@ public final class TradeApplicationService {
                 .append("\nCheck Payout: ").append(money(settlement.check()))
                 .append("\nTOTAL PAYOUT: ").append(money(settlement.total())).append('\n').append(rule);
         return text.toString();
+    }
+
+    /** Short receipt wording for how a worn-condition price was found, such as {@code LP · TCGplayer}; empty when there is nothing to say. */
+    static String priceBasisText(com.cardpricer.model.TradeLine line) {
+        String basis = line.priceBasis();
+        if (basis.isEmpty()) return "";
+        String how = basis.regionMatches(true, 0, "TCGplayer", 0, 9) ? "TCGplayer"
+                : basis.toLowerCase(java.util.Locale.ROOT).contains("(fallback") ? "percentage (fallback)" : "percentage";
+        return line.condition() + " \u00b7 " + how;
     }
 
     private static String money(java.math.BigDecimal value) {

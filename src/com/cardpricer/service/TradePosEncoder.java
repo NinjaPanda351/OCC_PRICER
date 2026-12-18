@@ -55,7 +55,7 @@ public final class TradePosEncoder {
         Object[] row = new Object[Column.values().length];
         java.util.Arrays.fill(row, "");
         row[Column.LINE_NO.ordinal()] = line;
-        row[Column.DEPARTMENT.ordinal()] = "5";
+        row[Column.DEPARTMENT.ordinal()] = "05";
         row[Column.CATEGORY.ordinal()] = "5.2";
         row[Column.CODE.ordinal()] = mapping.code();
         row[Column.DESCRIPTION.ordinal()] = description;

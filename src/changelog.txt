@@ -1,3 +1,10 @@
+v5.0.19
+- The trade screen shows "N cards need a look" for weak prices, condition prices that fell back to percentages, and credit offers above Card Kingdom retail, with a Next button. Saving a trade with flagged cards asks first (Preferences > Network > Condition prices turns the question off).
+- Receipts show how each worn-condition price was found, and History finds them with price:fallback or price:tcgplayer (also in Advanced search). The first launch rebuilds the History index.
+- Home Price check compares Scryfall/TCGplayer, TCGplayer for the condition (market and low) and Card Kingdom side by side. The Price Check pop-up now has the confidence line, View image, a Condition selector and TCGplayer condition prices. Paste import pre-loads TCGplayer prices for its sets.
+- New cards use the condition chosen in "New cards", and Alt+1 to Alt+5 set the selected rows to NM, LP, MP, HP or DMG.
+- POS and import CSV department is now 05. Card text search no longer includes type lines.
+
 v5.0.18
 - LP, MP, HP and DMG cards are priced from TCGplayer's real price for that condition (through tcgtracking.com) instead of a percentage. A worse condition never prices above a better one. When there is no usable price (under 3 listings, none listed, set not found) it falls back to the condition percentage and marks the line with a warning that says why. Turn it off under Preferences > Network > Condition prices.
 
