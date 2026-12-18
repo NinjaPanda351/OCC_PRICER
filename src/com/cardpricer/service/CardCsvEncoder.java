@@ -23,7 +23,7 @@ public final class CardCsvEncoder {
 
     public static String row(CardEntry entry, CsvExportService.ExportFormat format) {
         return switch (format) {
-            case IMPORT_UTILITY -> CsvRows.row("5", "5.2", entry.getSetCollectorCode(), entry.getCardName(),
+            case IMPORT_UTILITY -> CsvRows.row("05", "5.2", entry.getSetCollectorCode(), entry.getCardName(),
                     entry.getArtist(), rarity(entry.getRarity()), "TAX", CsvRows.money(entry.getRoundedPrice()));
             case ITEM_WIZARD -> CsvRows.row(entry.getSetCollectorCode(), entry.getCardName(), "", "0", "0.0",
                     "0", "0", "0", CsvRows.money(entry.getRoundedPrice()));

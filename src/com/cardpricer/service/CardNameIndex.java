@@ -78,7 +78,7 @@ public final class CardNameIndex {
     /** Whether any printing carries rules text; catalogs saved by older versions do not. */
     public boolean hasText() { for(var name:names) if(!name.text().isEmpty()) return true;return false; }
 
-    /** Cards whose type line or rules text starts a word with every typed word, in name order. */
+    /** Cards whose rules text starts a word with every typed word, in name order. */
     public Matches searchText(String text,String set,int limit,int offset) {
         checkPage(limit,offset);
         String query=normalize(text);

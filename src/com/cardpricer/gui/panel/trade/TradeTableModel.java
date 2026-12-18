@@ -36,6 +36,25 @@ public final class TradeTableModel extends DefaultTableModel {
         com.cardpricer.service.TcgConditionPrices.shared().prefetch(item.getCard()); // so a later condition change finds TCGplayer's prices ready
         rows.add(row); dirty.add(row); fireTableRowsInserted(rows.size()-1, rows.size()-1);
     }
+    private String workingCondition = "NM";
+    /** Condition applied to new single-card adds; session-only, changed whenever a row's condition is edited. */
+    public String getWorkingCondition() { return workingCondition; }
+    public void setWorkingCondition(String condition) { workingCondition = Condition.valueOf(condition).name(); }
+    /** Adds a new single card at the working condition, priced through the normal condition re-pricing path. */
+    public void addTradeAtWorkingCondition(TradeItem item, BigDecimal nmValue) {
+        addTrade(item, "NM", nmValue);
+        if (!"NM".equals(workingCondition)) {
+            int index = rows.size() - 1;
+            Row row = rows.get(index);
+            row.condition = Condition.valueOf(workingCondition);
+            recomputeValue(row);
+            fireTableRowsUpdated(index, index);
+        }
+    }
+    /** Sets the condition of the given model rows (also becomes the working condition). */
+    public void setConditions(int[] modelRows, String condition) {
+        for (int index : modelRows) if (index >= 0 && index < rows.size()) setValueAt(condition, index, 3);
+    }
     public void invalidatePayouts() { dirty.addAll(rows); }
     public Summary summary(java.util.function.BiFunction<TradeItem,BigDecimal,BuyRateService.PayoutResult> rates) {
         for(var row:dirty) {
@@ -59,10 +78,25 @@ public final class TradeTableModel extends DefaultTableModel {
     public List<TradeLineCapture> captureLines(Map<UUID,TradeLine> saved) {
         var result=new ArrayList<TradeLineCapture>(rows.size());
         for(var row:rows) {
-            if(row.capture==null) row.capture=new TradeLineCapture(row.item,row.condition,row.value,row.payout,saved.get(row.item.getLineId()));
+            if(row.capture==null) row.capture=new TradeLineCapture(row.item,row.condition,row.value,row.payout,saved.get(row.item.getLineId()),priceBasis(row,saved.get(row.item.getLineId())));
             result.add(row.capture);
         }
         return List.copyOf(result);
+    }
+    /** How the row's worn-condition price was found; a price kept from a saved trade keeps its saved basis, a typed price has none. */
+    private static String priceBasis(Row row,TradeLine saved) {
+        if(row.condition==Condition.NM || row.item.getManualPrice()!=null) return "";
+        var quote=row.quote;
+        if(quote==null) return saved!=null && saved.condition()==row.condition ? saved.priceBasis() : "";
+        return switch(quote.basis()) {
+            case NEAR_MINT -> "";
+            case TCGPLAYER -> "TCGplayer "+row.condition.name();
+            case PERCENTAGE -> "Percentage";
+            case FALLBACK -> {
+                String reason=quote.note()==null ? "" : quote.note().replaceFirst("^Used the condition percentage:\\s*","").replaceFirst("\\.$","").strip();
+                yield reason.isEmpty() ? "Percentage (fallback)" : "Percentage (fallback: "+reason+")";
+            }
+        };
     }
     private static String percent(BigDecimal rate) {
         var value=rate.movePointRight(2).setScale(1,RoundingMode.HALF_UP).stripTrailingZeros();
@@ -177,6 +211,7 @@ public final class TradeTableModel extends DefaultTableModel {
             case 0 -> row.selected=Boolean.TRUE.equals(value);
             case 3 -> {
                 row.condition=Condition.valueOf(value.toString());
+                workingCondition=row.condition.name();
                 recomputeValue(row);
             }
             case 4 -> row.item.setQuantity(Integer.parseInt(value.toString()));

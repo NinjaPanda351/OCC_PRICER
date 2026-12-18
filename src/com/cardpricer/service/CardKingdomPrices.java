@@ -96,6 +96,15 @@ public final class CardKingdomPrices {
         list = prices;
     }
 
+    /** Card Kingdom's near-mint retail price for this printing and finish, once the list has loaded. */
+    public java.util.Optional<BigDecimal> retail(Card card, String finish) {
+        PriceList current = list;
+        if (current == null || card == null) return java.util.Optional.empty();
+        String price = current.prices().get(key(card.getProviderId(), finish));
+        if (price == null) return java.util.Optional.empty();
+        try { return java.util.Optional.of(new BigDecimal(price)); } catch (NumberFormatException bad) { return java.util.Optional.empty(); }
+    }
+
     /** One line of text for a price prompt. */
     public String suggestion(Card card, String finish) {
         PriceList current = list;

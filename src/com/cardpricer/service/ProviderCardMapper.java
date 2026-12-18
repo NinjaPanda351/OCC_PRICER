@@ -50,11 +50,11 @@ public final class ProviderCardMapper {
             if (faces != null && !faces.isEmpty()) {
                 for (int i = 0; i < faces.length(); i++) {
                     JSONObject face = faces.getJSONObject(i);
-                    parts.append(face.optString("type_line", "")).append(' ').append(face.optString("oracle_text", "")).append(' ');
+                    parts.append(face.optString("oracle_text", "")).append(' ');
                 }
             }
             if (parts.isEmpty() || json.has("oracle_text")) {
-                parts.append(json.optString("type_line", "")).append(' ').append(json.optString("oracle_text", ""));
+                parts.append(json.optString("oracle_text", ""));
             }
             text = parts.toString().replaceAll("\\s+", " ").trim();
         }

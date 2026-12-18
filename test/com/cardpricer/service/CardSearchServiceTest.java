@@ -84,13 +84,13 @@ class CardSearchServiceTest {
     }
 
     @Test void rulesTextAndTyposFindCardsWhenTheNameDoesNot() throws Exception {
-        var search=new CardSearchService(new Catalog(withText(card("Lightning Bolt","LEA","161"),"Instant Lightning Bolt deals 3 damage to any target.","common"),
-                withText(card("Serra Angel","LEA","42"),"Creature Angel Flying, vigilance","uncommon"),withText(card("Giant Growth","LEA","99"),"Instant Target creature gets +3/+3 until end of turn.","common"),
+        var search=new CardSearchService(new Catalog(withText(card("Lightning Bolt","LEA","161"),"Lightning Bolt deals 3 damage to any target.","common"),
+                withText(card("Serra Angel","LEA","42"),"Flying, vigilance","uncommon"),withText(card("Giant Growth","LEA","99"),"Target creature gets +3/+3 until end of turn.","common"),
                 card("Counterspell","LEA","55")),offline());
         var flying=search.search("flying vigilance","",false).get();
         assertEquals(1,flying.total());assertEquals("Serra Angel",flying.cards().getFirst().name());
-        assertEquals(2,search.search("instant","",false).get().total());
-        assertEquals("Giant Growth",search.search("instant until end","",false).get().cards().getFirst().name());
+        assertEquals(2,search.search("target","",false).get().total());
+        assertEquals("Giant Growth",search.search("creature until end","",false).get().cards().getFirst().name());
         assertEquals("Lightning Bolt",search.search("lightnig bolt","",false).get().cards().getFirst().name(),"One missing letter still finds it");
         assertEquals("Counterspell",search.search("countrspell","",false).get().cards().getFirst().name());
     }

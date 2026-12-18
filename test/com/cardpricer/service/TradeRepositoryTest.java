@@ -87,4 +87,23 @@ class TradeRepositoryTest {
         assertThrows(IllegalArgumentException.class,()->new TradeApplicationService(repository,temp.resolve("out")).finalizeTrade(restored));
         assertFalse(repository.isCommitted(restored.id()));assertFalse(Files.exists(temp.resolve("out")));
     }
+    @Test void priceBasisRoundTripsAndOldJsonStillLoads() {
+        var plain=draft("TST").lines().getFirst();
+        assertEquals("",plain.priceBasis());
+        assertFalse(plain.toJson().has("priceBasis"),"Lines without a quote are written exactly as before");
+        assertEquals("",TradeLine.fromJson(new JSONObject(plain.toJson().toString())).priceBasis());
+        var line=new TradeLine(plain.id(),plain.printing(),plain.cardJson(),plain.finish(),plain.condition(),plain.quantity(),plain.base(),
+                plain.valuation(),plain.creditRate(),plain.checkRate(),null,null,"Percentage (fallback: no TCGplayer price)");
+        var restored=TradeLine.fromJson(new JSONObject(line.toJson().toString()));
+        assertEquals("Percentage (fallback: no TCGplayer price)",restored.priceBasis());
+        assertEquals(line,restored);
+    }
+    @Test void receiptShowsHowWornPricesWereFound() {
+        var base=draft("TST");var plain=base.lines().getFirst();
+        var line=new TradeLine(plain.id(),plain.printing(),plain.cardJson(),plain.finish(),Condition.LP,plain.quantity(),plain.base(),
+                plain.valuation(),plain.creditRate(),plain.checkRate(),null,null,"Percentage (fallback: x)");
+        var d=new TradeDraft(base.id(),1,"Operator","Customer","","123","check",BigDecimal.ZERO,BigDecimal.ZERO,List.of(line),"2026-09-15T21:30:00Z","test-rates");
+        assertTrue(TradeApplicationService.receipt(d,d.settle()).contains("   Price: LP \u00b7 percentage (fallback)\n"));
+        assertFalse(TradeApplicationService.receipt(base,base.settle()).contains("Price:"));
+    }
 }

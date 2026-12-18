@@ -396,6 +396,7 @@ public class PasteImportDialog extends JDialog {
             protected List<FetchedResult> doInBackground() throws Exception {
                 List<FetchedResult> allResults = new ArrayList<>();
                 boolean lastWasApiCall = false;
+                java.util.Set<String> prefetched = new java.util.HashSet<>();
 
                 for (ParsedCode parsed : codesToFetch) {
                     if (isCancelled()) break;
@@ -420,6 +421,8 @@ public class PasteImportDialog extends JDialog {
                                 catch (Exception e) { return null; }
                             }));
                     com.cardpricer.service.CardKingdomPrices.shared().fill(card);
+                    if (card != null && prefetched.add(card.getSetCode().toUpperCase(java.util.Locale.ROOT)))
+                        com.cardpricer.service.TcgConditionPrices.shared().prefetch(card); // loads in the background
                     // A card without a price is still imported; the trade screen asks for it.
                     FetchedResult r = new FetchedResult(parsed, card, card == null ? error : null);
                     allResults.add(r);

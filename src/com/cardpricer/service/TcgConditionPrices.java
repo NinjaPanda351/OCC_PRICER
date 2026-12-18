@@ -68,9 +68,11 @@ public final class TcgConditionPrices {
     public void onLoaded(Runnable listener) { listeners.add(listener); }
     public void removeListener(Runnable listener) { listeners.remove(listener); }
 
-    /** Starts loading the card's set so a later condition change finds it ready. Does nothing if the card has no TCGplayer id. */
+    /** Starts loading the card's set so a later condition change finds it ready. Does nothing if the card has no provider or TCGplayer id. */
     public void prefetch(Card card) {
-        if (card != null && !card.getTcgplayerId().isEmpty()) find(card, "", "LP");
+        if (card == null) return;
+        String provider = card.getProviderId();
+        if (!card.getTcgplayerId().isEmpty() || provider != null && !provider.isEmpty()) find(card, "", "LP");
     }
 
     /** The English price of this card, finish and condition, or why there is none. */

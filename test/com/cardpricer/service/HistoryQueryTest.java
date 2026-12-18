@@ -41,4 +41,19 @@ class HistoryQueryTest {
         assertEquals(0,count(session,"customer:smith total<100"));
         assertEquals(0,count(session,"total>abc"),"A non-number is treated as text");
     }
+    @Test void priceTermsFindTradesByHowConditionPricesWereFound() throws Exception {
+        Path directory=Files.createDirectories(temp.resolve("prices"));
+        Files.writeString(directory.resolve("2026-01-05_10-00-00_a.txt"),receipt("Ann","Ben","Credit","10.00",1,"1. Sol Ring\n   Price: LP \u00b7 percentage (fallback)\n"));
+        Files.writeString(directory.resolve("2026-02-10_10-00-00_b.txt"),receipt("Carl","Dee","Check","40.00",3,"1. Mox\n   Price: MP \u00b7 TCGplayer\n"));
+        Files.writeString(directory.resolve("2026-03-10_10-00-00_c.txt"),receipt("Eve","Dee","Check","5.00",1,"1. Island\n"));
+        var session=new TradeHistoryService.Session(directory.toString(),"");session.refresh();
+        assertEquals(1,count(session,"price:fallback"));
+        assertEquals(1,count(session,"price:tcgplayer"));
+        assertEquals(2,count(session,"-price:fallback"));
+        assertEquals(1,count(session,"price:fallback customer:ann"));
+        var where=new StringBuilder();var args=new java.util.ArrayList<Object>();
+        HistoryQuery.append("price:fallback",where,args);
+        assertEquals(" AND instr(h.price_flags,?)>0",where.toString());
+        assertEquals(java.util.List.of(" fallback "),args);
+    }
 }

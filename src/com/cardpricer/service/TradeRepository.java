@@ -27,8 +27,8 @@ public final class TradeRepository {
         try (Connection connection = connect(); Statement s = connection.createStatement()) {
             int version;
             try (ResultSet rs = s.executeQuery("PRAGMA user_version")) { version = rs.getInt(1); }
-            if (version > 6) throw new SQLException("Ledger was created by a newer application");
-            if (version == 6) return;
+            if (version > 7) throw new SQLException("Ledger was created by a newer application");
+            if (version == 7) return;
             s.execute("PRAGMA journal_mode=WAL");
             s.execute("CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, snapshot TEXT NOT NULL)");
             s.execute("CREATE TABLE IF NOT EXISTS trades(id TEXT PRIMARY KEY, approved_at TEXT NOT NULL, snapshot TEXT NOT NULL)");
@@ -82,6 +82,11 @@ public final class TradeRepository {
                     HistoryIndex.upgradeListing(connection);
                     s.execute("PRAGMA user_version=6");connection.commit();
                 } catch(Exception failure) { connection.rollback();throw failure; }
+            }
+            if(version<7) {
+                connection.setAutoCommit(false);
+                try { HistoryIndex.upgradeListing(connection);s.execute("PRAGMA user_version=7");connection.commit(); } // adds price_flags and fills it from receipts
+                catch(Exception failure) { connection.rollback();throw failure; }
             }
         }
     }

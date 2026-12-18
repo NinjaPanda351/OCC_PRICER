@@ -314,6 +314,12 @@ public class PreferencesPanel extends JPanel {
         conditions.setMaximumSize(new Dimension(Integer.MAX_VALUE, conditions.getPreferredSize().height + 20));
         panel.add(Box.createVerticalStrut(10));
         panel.add(conditions);
+        JCheckBox askFlagged = new JCheckBox("Ask before saving trades with flagged prices", askBeforeSavingFlagged());
+        askFlagged.addActionListener(e -> java.util.prefs.Preferences.userNodeForPackage(PreferencesPanel.class)
+                .putBoolean(ASK_FLAGGED_KEY, askFlagged.isSelected()));
+        askFlagged.setAlignmentX(Component.LEFT_ALIGNMENT);
+        panel.add(Box.createVerticalStrut(10));
+        panel.add(askFlagged);
         panel.add(Box.createVerticalGlue());
         return panel;
     }
@@ -402,6 +408,13 @@ public class PreferencesPanel extends JPanel {
     }
 
     /** Returns the configured shared trades folder, or null/empty if not set. */
+    public static final String ASK_FLAGGED_KEY = "askBeforeSavingFlagged";
+
+    /** Whether saving a trade with flagged prices asks for confirmation first (default on). */
+    public static boolean askBeforeSavingFlagged() {
+        return java.util.prefs.Preferences.userNodeForPackage(PreferencesPanel.class).getBoolean(ASK_FLAGGED_KEY, true);
+    }
+
     public static String getSharedTradesFolder() {
         return prefs.get(SHARED_FOLDER_KEY, "");
     }
