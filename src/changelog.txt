@@ -1,3 +1,6 @@
+v5.0.20
+- When Scryfall rate-limits the app (HTTP 429), the log now names the request that was refused, and the wait follows Scryfall's Retry-After.
+
 v5.0.19
 - The trade screen shows "N cards need a look" for weak prices, condition prices that fell back to percentages, and credit offers above Card Kingdom retail, with a Next button. Saving a trade with flagged cards asks first (Preferences > Network > Condition prices turns the question off).
 - Receipts show how each worn-condition price was found, and History finds them with price:fallback or price:tcgplayer (also in Advanced search). The first launch rebuilds the History index.
