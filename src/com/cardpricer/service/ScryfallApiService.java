@@ -131,9 +131,14 @@ public class ScryfallApiService {
                 if (isRetry) {
                     throw new ScryfallApiException(429,"Rate limited by Scryfall (HTTP 429) even after backoff — aborting");
                 }
-                System.err.println("[ScryfallApiService] HTTP 429 — backing off " + RATE_LIMITED_BACKOFF_MS / 1000 + "s before retry");
+                // Honour Scryfall's own Retry-After when it sends one (capped), and say which request was refused.
+                long backoff = RATE_LIMITED_BACKOFF_MS;
+                try { backoff = Math.max(1, Math.min(60, Long.parseLong(conn.getHeaderField("Retry-After").trim()))) * 1000; }
+                catch (RuntimeException noHeader) { /* keep the default */ }
+                System.err.println("[ScryfallApiService] HTTP 429 on " + urlStr + " (thread " + Thread.currentThread().getName()
+                        + ") — backing off " + backoff / 1000 + "s before retry");
                 conn.disconnect();
-                Thread.sleep(RATE_LIMITED_BACKOFF_MS);
+                Thread.sleep(backoff);
                 return makeApiCall(urlStr, true);
             }
 
