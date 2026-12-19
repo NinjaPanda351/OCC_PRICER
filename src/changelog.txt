@@ -1,3 +1,9 @@
+v5.0.22
+- Every export now builds stock codes the same way, so a printing gets the same code in trade, price list, inventory and invoice files. Finish letters are always uppercase (WAR 13F), and promo-set printings in price lists and inventory files use their base set's foil code (PTHS 180 becomes THS 180F), as trades already did. When several printings share one code, a price list keeps one row, preferring the printing that owns the code.
+- Inventory has Surge Price and Surge Qty columns for surge foil printings. Those cards no longer have a separate Foil column entry, and a quantity typed in the wrong column stops the export with a message. Surge printings in other sets than 40K are recognized once the card catalog refreshes.
+- Inventory files add up quantities for printings that share a code, and the exported total now includes etched and surge cards.
+- The trade receiving file label shows the real stock code.
+
 v5.0.21
 - The set list no longer shows Alpha/Beta/Unlimited and other unplayable old sets, Un-sets (except Unfinity), The List, sticker sheets, plane and scheme card sets, event sets (World Championship, Collectors' Edition, Pro Tour, Celebration and similar) and most box sets. Planechase and Archenemy sets, and sets with our own codes (PC, JVC, SLZ, SLC, SLU, Q06, Q07, G18...), stay. Card pricing and lookups are unchanged.
 

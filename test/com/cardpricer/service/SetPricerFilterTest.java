@@ -33,7 +33,7 @@ class SetPricerFilterTest {
         };
         var cards = api.fetchCardsFromSet("war");
         assertEquals(List.of("13","13★","20"),cards.stream().map(c -> c.getCollectorNumber()).toList());
-        assertEquals(List.of("WAR 13","WAR 13f","WAR 13j","WAR 13jf","WAR 20","WAR 20f"),
+        assertEquals(List.of("WAR 13","WAR 13F","WAR 13j","WAR 13jF","WAR 20","WAR 20F"),
                 CsvExportService.flattenCards(cards).stream().map(c -> c.getSetCollectorCode()).toList());
         // Exact manual lookups remain available, outside the bulk-pricing filter.
         assertEquals("14",api.parseCardFromJson(card("14").put("oversized",true)).getCollectorNumber());

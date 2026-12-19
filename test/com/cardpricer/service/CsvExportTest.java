@@ -139,7 +139,7 @@ class CsvExportTest {
         var cards = List.of(regular,japanese,surge,oldPromo);
         var identities = cards.stream().map(Card::identity).toList();
         var entries = CsvExportService.flattenCards(cards);
-        assertEquals(List.of("WAR 13","WAR 13f","WAR 13j","WAR 13jf","40K 129s","PTHS 180f"),
+        assertEquals(List.of("WAR 13","WAR 13F","WAR 13j","WAR 13jF","40K 129S","THS 180F"),
                 entries.stream().map(CardEntry::getSetCollectorCode).toList());
         assertTrue(entries.get(4).isFoil());
         for (int i=0;i<entries.size();i++) {
@@ -235,7 +235,7 @@ class CsvExportTest {
         assertTrue(SecretLair.needsLookUp(loaded,"F"));
         assertFalse(SecretLair.needsLookUp(loaded,""));
         var foil=CsvExportService.flattenCards(List.of(loaded)).get(1);
-        assertEquals("SLD 12f",foil.getSetCollectorCode());
+        assertEquals("SLD 12F",foil.getSetCollectorCode());
         assertEquals(0,foil.getRoundedPrice().signum());
     }
 

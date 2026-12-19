@@ -26,6 +26,8 @@ public final class ProviderCardMapper {
         if (effects != null) card.setFrameEffects(effects.toList().stream().map(Object::toString).toList());
         JSONArray finishes = json.optJSONArray("finishes");
         if (finishes != null) card.setFinishes(finishes.toList().stream().map(Object::toString).toList());
+        JSONArray promoTypes = json.optJSONArray("promo_types");
+        if (promoTypes != null) card.setPromoTypes(promoTypes.toList().stream().map(Object::toString).toList());
         JSONObject images = json.optJSONObject("image_uris");
         JSONArray faces = json.optJSONArray("card_faces");
         if (faces != null && !faces.isEmpty()) {
@@ -71,6 +73,7 @@ public final class ProviderCardMapper {
                 .put("lang", card.getLanguage()).put("rarity", card.getRarity()).put("artist", card.getArtist())
                 .put("reserved", card.isReserved()).put("frame_effects", card.getFrameEffects())
                 .put("finishes", card.getFinishes());
+        if (!card.getPromoTypes().isEmpty()) json.put("promo_types", card.getPromoTypes());
         json.put("price_observed_at",card.getPriceObservedAt());
         if (!card.getTcgplayerId().isEmpty()) json.put("tcgplayer_id", card.getTcgplayerId());
         if (!card.getTcgplayerEtchedId().isEmpty()) json.put("tcgplayer_etched_id", card.getTcgplayerEtchedId());

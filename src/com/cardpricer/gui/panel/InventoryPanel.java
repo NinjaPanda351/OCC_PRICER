@@ -5,6 +5,7 @@ import com.cardpricer.exception.ScryfallApiException;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.CardEntry;
+import com.cardpricer.model.Finish;
 import com.cardpricer.service.CsvExportService;
 import com.cardpricer.service.ScryfallApiService;
 import com.cardpricer.util.SetList;
@@ -131,16 +132,16 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
 
         // Table columns: Code, Card Name, Normal Price, Foil Price, Normal Qty, Foil Qty
-        String[] columns = {"Code", "Card Name", "Normal Price", "Foil Price", "Normal Qty", "Foil Qty", "Etched Price", "Etched Qty"};
+        String[] columns = {"Code", "Card Name", "Normal Price", "Foil Price", "Normal Qty", "Foil Qty", "Etched Price", "Etched Qty", "Surge Price", "Surge Qty"};
         tableModel = new DefaultTableModel(columns, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
-                return column == 4 || column == 5 || column == 7; // Only quantity columns are editable
+                return column == 4 || column == 5 || column == 7 || column == 9; // Only quantity columns are editable
             }
 
             @Override
             public Class<?> getColumnClass(int column) {
-                if (column == 4 || column == 5 || column == 7) {
+                if (column == 4 || column == 5 || column == 7 || column == 9) {
                     return Integer.class; // Quantity columns
                 }
                 return super.getColumnClass(column);
@@ -213,12 +214,13 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
 
         cardTable.getColumnModel().getColumn(4).setCellEditor(quantityEditor); // Normal Qty
         cardTable.getColumnModel().getColumn(7).setCellEditor(quantityEditor);
+        cardTable.getColumnModel().getColumn(9).setCellEditor(quantityEditor); // Surge Qty
         cardTable.getColumnModel().getColumn(5).setCellEditor(quantityEditor); // Foil Qty
 
         // Enable table sorting
         cardTable.setAutoCreateRowSorter(true);
 
-        JScrollPane scrollPane = new com.cardpricer.gui.ResponsiveTableScroll(cardTable, 88, 190, 100, 100, 86, 86, 100, 86);
+        JScrollPane scrollPane = new com.cardpricer.gui.ResponsiveTableScroll(cardTable, 88, 190, 100, 100, 86, 86, 100, 86, 100, 86);
         scrollPane.setColumnHeaderView(cardTable.getTableHeader());
         scrollPane.setBorder(AppTheme.cardBorder(0));
 
@@ -332,8 +334,12 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             String code = card.getSetCode() + " " + com.cardpricer.util.CollectorNumberCodes.forEntry(card.getSetCode(),card.getCollectorNumber());
 
             String normalPrice = card.hasNormalPrice() ? "$" + card.getPrice() : "N/A";
-            String foilPrice = com.cardpricer.util.SecretLair.needsLookUp(card, "F") ? "LOOK UP"
+            String foilText = com.cardpricer.util.SecretLair.needsLookUp(card, "F") ? "LOOK UP"
                     : card.hasFoilPrice() ? "$" + card.getFoilPrice() : "N/A";
+            // A surge printing's only foil is its surge foil, so that price belongs in the Surge column.
+            boolean surge = card.hasSurgeFoil();
+            String foilPrice = surge ? "N/A" : foilText;
+            String surgePrice = surge ? foilText : "N/A";
 
             tableModel.addRow(new Object[]{
                     code,
@@ -343,6 +349,8 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
                     0, // Normal quantity default
                     0,  // Foil quantity default
                     com.cardpricer.util.SecretLair.needsLookUp(card, "E") ? "LOOK UP" : card.hasEtchedPrice() ? "$"+card.getEtchedPrice() : "N/A",
+                    0,
+                    surgePrice,
                     0
             });
 
@@ -362,6 +370,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             for (int i = 0; i < tableModel.getRowCount(); i++) {
                 tableModel.setValueAt(0, i, 4); // Normal qty
                 tableModel.setValueAt(0, i, 7);
+                tableModel.setValueAt(0, i, 9);
                 tableModel.setValueAt(0, i, 5); // Foil qty
             }
             statusLabel.setText("All quantities cleared");
@@ -389,6 +398,8 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             for (int i = 0; i < tableModel.getRowCount(); i++) {
                 totalCards += getQuantity(i, 4);
                 totalCards += getQuantity(i, 5);
+                totalCards += getQuantity(i, 7);
+                totalCards += getQuantity(i, 9);
             }
 
             JOptionPane.showMessageDialog(this,
@@ -411,19 +422,29 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
     }
 
     private String exportToChangeQtyFormat(String setCode) throws IOException {
-        java.io.StringWriter content=new java.io.StringWriter();
+        // Change Qty sets the quantity for a code, so printings that alias onto one code need one summed row.
+        record Row(Card card, int quantity) {}
+        java.util.Map<String,Row> rows=new java.util.LinkedHashMap<>();
         for (int row=0;row<tableModel.getRowCount();row++) {
             Card card=loadedCards.get(row);
-            int[] counts={getQuantity(row,4),getQuantity(row,5),getQuantity(row,7)};
-            boolean[] available={card.hasNormalPrice(),card.hasFoilPrice(),card.hasEtchedPrice()};
-            String[] finishes={"","F","E"};
+            boolean surge=card.hasSurgeFoil();
+            if (surge && getQuantity(row,5)>0)
+                throw new IllegalArgumentException(card.getName()+" is a surge foil printing; enter its quantity in Surge Qty");
+            if (!surge && getQuantity(row,9)>0)
+                throw new IllegalArgumentException(card.getName()+" has no surge foil printing");
+            int[] counts={getQuantity(row,4),getQuantity(row,5),getQuantity(row,7),getQuantity(row,9)};
+            boolean[] available={card.hasNormalPrice(),card.hasFoilPrice()&&!surge,card.hasEtchedPrice(),card.hasFoilPrice()&&surge};
+            Finish[] finishes={Finish.NORMAL,Finish.FOIL,Finish.ETCHED,Finish.SURGE};
             for (int i=0;i<counts.length;i++) {
                 if (counts[i]<0) throw new IllegalArgumentException("Quantity must be non-negative");
-                if (available[i]) com.cardpricer.service.CsvRows.write(content,
-                        com.cardpricer.util.CollectorNumberCodes.inventoryCode(card.getSetCode(),card.getCollectorNumber(),finishes[i]),
-                        card.getName(),card.getArtist(),"",counts[i]);
+                if (available[i]) rows.merge(com.cardpricer.service.StockCodePolicy.code(card,finishes[i]),new Row(card,counts[i]),
+                        (kept,added)->new Row(kept.card(),Math.addExact(kept.quantity(),added.quantity())));
             }
         }
+        java.io.StringWriter content=new java.io.StringWriter();
+        for (var entry : rows.entrySet())
+            com.cardpricer.service.CsvRows.write(content,entry.getKey(),entry.getValue().card().getName(),
+                    entry.getValue().card().getArtist(),"",entry.getValue().quantity());
         java.nio.file.Path file=java.nio.file.Path.of(DATA_DIRECTORY).resolve("inventory_"+setCode+"_"+java.util.UUID.randomUUID()+".csv");
         com.cardpricer.util.AtomicFiles.write(file,content.toString());
         return file.toString();

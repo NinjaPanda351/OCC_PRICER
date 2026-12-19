@@ -23,7 +23,7 @@ class InventoryPanelTest {
                 var populate = InventoryPanel.class.getDeclaredMethod("populateTable",List.class); populate.setAccessible(true); populate.invoke(panel,cards);
                 var table = InventoryPanel.class.getDeclaredField("tableModel"); table.setAccessible(true);
                 var model = (DefaultTableModel)table.get(panel);
-                model.setValueAt(2,0,5); model.setValueAt(3,1,5); model.setValueAt(4,2,5);
+                model.setValueAt(2,0,5); model.setValueAt(3,1,5); model.setValueAt(4,2,9);
                 var export = InventoryPanel.class.getDeclaredMethod("exportToChangeQtyFormat",String.class); export.setAccessible(true);
                 Path file = Path.of((String)export.invoke(panel,"test"));
                 try (var parser = CSVFormat.RFC4180.parse(Files.newBufferedReader(file))) {

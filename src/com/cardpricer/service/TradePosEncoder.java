@@ -28,10 +28,10 @@ public final class TradePosEncoder {
             var allocation = settlement.lines().get(i);
             if (!allocation.line().stock()) continue;
             var item = items.get(i);
-            var mapping = TradeInventoryCode.map(item);
+            var mapping = StockCodePolicy.of(item);
             var previous = itemsByCode.computeIfAbsent(mapping.code(), ignored -> new java.util.ArrayList<>());
             for (var existing : previous) {
-                if (!TradeInventoryCode.canShareCode(existing, item))
+                if (!StockCodePolicy.canShare(existing, item))
                     throw new IllegalArgumentException("POS mapping merges different printings: " + mapping.code());
             }
             previous.add(item);
@@ -44,12 +44,12 @@ public final class TradePosEncoder {
             if (extra > 0) writeRow(writer, line++, item, mapping, extra, unitCost.add(new BigDecimal("0.01")), unitPrices.get(i));
         }
     }
-    private static void writeRow(Writer writer, int line, TradeItem item, TradeInventoryCode.Mapping mapping, int qty,
+    private static void writeRow(Writer writer, int line, TradeItem item, StockCodePolicy.StockCode mapping, int qty,
                                  BigDecimal cost, BigDecimal price) throws IOException {
         var card = item.getCard();
         // The receiving POS requires U+0255 instead of embedded commas, even in quoted fields.
         String description = card.getName().replace(',', '\u0255')
-                + (mapping.promo() ? " (Foil)" : item.isFoil() ? " (" + item.getFinish() + ")" : "");
+                + (mapping.promoAlias() ? " (Foil)" : item.isFoil() ? " (" + item.getFinish() + ")" : "");
         // Every column exists, including unused fields such as QTY ON HAND.
         // Assign values by column name so adding a value cannot shift the cost/tax/price fields.
         Object[] row = new Object[Column.values().length];
