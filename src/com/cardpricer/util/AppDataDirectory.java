@@ -12,9 +12,9 @@ import java.nio.file.StandardCopyOption;
  * separate from the app-image folder, so extracting a new release ZIP never
  * touches trades, prices, or inventory files.
  *
- * <p>On the very first launch after an update (detected by the new root directory
- * being empty), any existing {@code data/} folder found beside the JAR is
- * automatically migrated to the new location.
+ * <p>On each launch, any {@code data/} folder found beside the JAR is migrated to
+ * the new location. Each file is copied once: those recorded in the migration
+ * manifest are skipped, so deleting a migrated file does not bring it back.
  */
 public class AppDataDirectory {
 
@@ -77,8 +77,8 @@ public class AppDataDirectory {
     }
 
     /**
-     * One-time migration: if the new root is empty and an old {@code data/}
-     * directory exists beside the application JAR, copies all files across.
+     * If an old {@code data/} directory exists beside the application JAR, copies
+     * across the files not yet migrated (see {@link DataMigration}).
      * Silently ignores any errors — migration is best-effort.
      */
     private static void migrateIfNeeded(File newRoot) {

@@ -7,8 +7,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.*;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -89,15 +87,13 @@ public final class SharedTradeService {
             throw new IOException("This trade belongs to a different Shared Trades Folder. Restore that folder in Preferences.");
         Path directory=shared.resolve(DIRECTORY);
         Files.createDirectories(directory);
-        try (FileChannel channel=FileChannel.open(directory.resolve(id+".lock"),StandardOpenOption.CREATE,StandardOpenOption.WRITE)) {
-            try (var lock=channel.tryLock()) {
-                if (lock==null) throw busy();
-                return TradeDeletionService.withSharedLock(shared,()->{
-                    repository.requireActive(id);
-                    if(TradeDeletionService.isSharedDeleted(shared,"trade:"+id,null)) throw new IOException("This trade was deleted on another computer");
-                    return operation.run();
-                });
-            } catch (OverlappingFileLockException busy) { throw busy(); }
+        try (var lock=SharedFileLock.tryAcquire(directory.resolve(id+".lock"))) {
+            if (lock==null) throw busy();
+            return TradeDeletionService.withSharedLock(shared,()->{
+                repository.requireActive(id);
+                if(TradeDeletionService.isSharedDeleted(shared,"trade:"+id,null)) throw new IOException("This trade was deleted on another computer");
+                return operation.run();
+            });
         }
     }
     private static IOException busy() {
@@ -113,16 +109,23 @@ public final class SharedTradeService {
         Map<Long,Path> sources=new HashMap<>();
         for (TradeDraft draft:repository.versions(id)) add(available,draft);
         // Compatibility with trades exported before shared editing was introduced.
+        Set<Path> unreadable=new TreeSet<>();
         try (var files=Files.list(shared)) {
             for (Path candidate:files.filter(p -> p.getFileName().toString().endsWith(".json") && Files.isRegularFile(p)).toList()) {
                 JSONObject json;
                 try { json=new JSONObject(Files.readString(candidate)); }
-                catch (RuntimeException invalid) { throw new IOException("Unreadable shared trade JSON: "+candidate.getFileName(),invalid); }
+                catch (NoSuchFileException gone) { continue; }
+                catch (java.nio.charset.CharacterCodingException | FileSystemException | RuntimeException invalid) {
+                    if (mayBelong(candidate,id,file))
+                        throw new IOException("Unreadable shared trade JSON: "+candidate.getFileName(),invalid);
+                    unreadable.add(candidate);continue;
+                }
                 if (!id.toString().equals(json.optString("id"))) continue;
                 TradeDraft draft=TradeDraft.fromJson(json);draft.validateForApproval();
                 add(available,draft);sources.put(draft.revision(),candidate);
             }
         }
+        UNREADABLE.put(shared,unreadable);
         JSONObject document;
         if (Files.exists(file)) {
             document=readDocument(file,id);
@@ -139,6 +142,7 @@ public final class SharedTradeService {
                 throw new IOException("This trade's shared revision history is missing. Restore the shared history before editing; the local copy may be out of date.");
             if (available.isEmpty()) throw new IOException("The complete trade JSON could not be found in the Shared Trades Folder.");
             JSONArray versions=new JSONArray();
+            Map<String,String> committedOutputs=repository.outputContents(id);
             for (TradeDraft draft:available.values()) {
                 var jobs=TradeApplicationService.outputs(draft,draft.revision()!=available.firstKey());
                 Path source=sources.get(draft.revision());
@@ -150,9 +154,14 @@ public final class SharedTradeService {
                         String extension=job.name().substring(job.name().lastIndexOf('.'));
                         Path companion=source.resolveSibling(stem+extension);
                         originalJobs.add(new TradeRepository.Output(stem+extension,
-                                Files.exists(companion) ? Files.readString(companion) : job.content()));
+                                Files.exists(companion) ? Files.readString(companion)
+                                        : committedOutputs.getOrDefault(stem+extension,job.content())));
                     }
                     jobs=originalJobs;
+                } else {
+                    // Regenerating would apply today's POS profile and app version to approved files.
+                    jobs=jobs.stream().map(job->new TradeRepository.Output(job.name(),
+                            committedOutputs.getOrDefault(job.name(),job.content()))).toList();
                 }
                 versions.put(entry(draft,jobs,"Not recorded (existing trade)","Not recorded",draft.quotedAt()));
             }
@@ -161,6 +170,39 @@ public final class SharedTradeService {
         }
         repository.bindSharedSource(id,shared);
         return document;
+    }
+
+    private static final Map<Path,Set<Path>> UNREADABLE=new java.util.concurrent.ConcurrentHashMap<>();
+    /** Names of unrelated shared files that a correction had to skip and that are still unreadable. */
+    static List<String> skippedFiles(Path shared) {
+        return UNREADABLE.getOrDefault(shared,Set.of()).stream().filter(file->{
+            if (!Files.exists(file)) return false;
+            try { new JSONObject(Files.readString(file));return false; }
+            catch (IOException | RuntimeException invalid) { return true; }
+        }).map(file->file.getFileName().toString()).toList();
+    }
+
+    /** Anything connecting an unreadable file to this trade keeps the correction refused. */
+    private boolean mayBelong(Path candidate,UUID id,Path document) throws Exception {
+        String name=candidate.getFileName().toString().toLowerCase(Locale.ROOT);
+        String full=id.toString(), compact=full.replace("-","");
+        if (name.contains(full) || name.contains(compact.substring(0,12))) return true;
+        String stem=name.substring(0,name.lastIndexOf('.'));
+        List<String> known=new ArrayList<>(repository.outputNames(id));
+        if (Files.exists(document)) for (Object version:readDocument(document,id).getJSONArray("versions"))
+            for (var job:jobs((JSONObject)version)) known.add(job.name());
+        for (String output:known) if (output.toLowerCase(Locale.ROOT).startsWith(stem+".")) return true;
+        String receipt=candidate.getFileName().toString();
+        receipt=receipt.substring(0,receipt.length()-5)+".txt";
+        for (Path evidence:List.of(candidate,candidate.resolveSibling(receipt))) {
+            try {
+                // Byte-wise, so damaged or wrongly encoded text still shows its identity.
+                String text=new String(Files.readAllBytes(evidence),java.nio.charset.StandardCharsets.ISO_8859_1)
+                        .replace("\0","").toLowerCase(Locale.ROOT);
+                if (text.contains(full) || text.contains(compact)) return true;
+            } catch (FileSystemException unavailable) { /* No evidence either way. */ }
+        }
+        return false;
     }
 
     private static void add(Map<Long,TradeDraft> versions, TradeDraft draft) throws IOException {
@@ -192,7 +234,7 @@ public final class SharedTradeService {
             JSONObject job=(JSONObject)value;
             String name=job.getString("name");
             if (name.isBlank() || name.contains("/") || name.contains("\\") || name.contains(":")
-                    || name.equals(".") || name.equals("..") || !names.add(name)) throw new IOException("Invalid shared trade output name");
+                    || name.equals(".") || name.equals("..") || !names.add(name)) throw new HistoryIndex.BadFile("Invalid shared trade output name",null);
             result.add(new TradeRepository.Output(name,job.getString("content")));
         }
         return result;
@@ -204,16 +246,16 @@ public final class SharedTradeService {
         try {
             JSONObject doc=new JSONObject(Files.readString(file));
             if (doc.getInt("schema")!=1 || !id.toString().equals(doc.getString("id")) || doc.getJSONArray("versions").isEmpty())
-                throw new IOException("Invalid shared trade revision history");
+                throw new HistoryIndex.BadFile("Invalid shared trade revision history",null);
             long previous=-1;
             for (Object value:doc.getJSONArray("versions")) {
                 JSONObject entry=(JSONObject)value;
                 TradeDraft draft=snapshot(entry);draft.validateForApproval();
-                if (!draft.id().equals(id) || draft.revision()<=previous) throw new IOException("Invalid shared trade revision order");
+                if (!draft.id().equals(id) || draft.revision()<=previous) throw new HistoryIndex.BadFile("Invalid shared trade revision order",null);
                 previous=draft.revision();jobs(entry);
             }
             return doc;
-        } catch (RuntimeException invalid) { throw new IOException("Could not read shared trade revision history: "+file.getFileName(),invalid); }
+        } catch (RuntimeException invalid) { throw new HistoryIndex.BadFile("Could not read shared trade revision history: "+file.getFileName(),invalid); }
     }
 
     /** Idempotent, immutable exports. The shared document is also the durable retry queue. */
@@ -278,7 +320,7 @@ public final class SharedTradeService {
         String name=file.getFileName().toString();
         JSONObject document;
         try { document=readDocument(file,UUID.fromString(name.substring(0,name.length()-5))); }
-        catch (IllegalArgumentException invalid) { throw new IOException("Invalid shared trade filename: "+name,invalid); }
+        catch (IllegalArgumentException invalid) { throw new HistoryIndex.BadFile("Invalid shared trade filename: "+name,invalid); }
         JSONObject latest=last(document);
         TradeDraft draft=snapshot(latest);
         var receipt=jobs(latest).stream().filter(job->job.name().endsWith(".txt")).findFirst().orElseThrow();

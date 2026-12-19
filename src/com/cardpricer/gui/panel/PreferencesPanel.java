@@ -65,7 +65,7 @@ public class PreferencesPanel extends JPanel {
      * Functional interface for a theme-application action that may throw a checked exception.
      */
     @FunctionalInterface
-    private interface ThemeApplier {
+    interface ThemeApplier {
         void apply() throws Exception;
     }
 
@@ -78,7 +78,7 @@ public class PreferencesPanel extends JPanel {
      * Evaluated lazily at class-load time; new themes can be added here without
      * modifying {@link #applyThemeByName(String)}.
      */
-    private static final Map<String, ThemeApplier> THEME_REGISTRY = new LinkedHashMap<>();
+    static final Map<String, ThemeApplier> THEME_REGISTRY = new LinkedHashMap<>();
 
     static {
         THEME_REGISTRY.put(com.cardpricer.util.MidnightLaf.NAME, com.cardpricer.util.MidnightLaf::setup);
@@ -106,8 +106,6 @@ public class PreferencesPanel extends JPanel {
         THEME_REGISTRY.put("Gradianto Midnight Blue", () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatGradiantoMidnightBlueIJTheme"));
         THEME_REGISTRY.put("Gradianto Nature Green",  () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatGradiantoNatureGreenIJTheme"));
         THEME_REGISTRY.put("Gruvbox Dark Hard",       () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatGruvboxDarkHardIJTheme"));
-        THEME_REGISTRY.put("Gruvbox Dark Medium",     () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatGruvboxDarkMediumIJTheme"));
-        THEME_REGISTRY.put("Gruvbox Dark Soft",       () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatGruvboxDarkSoftIJTheme"));
         THEME_REGISTRY.put("Hiberbee Dark",           () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatHiberbeeDarkIJTheme"));
         THEME_REGISTRY.put("High Contrast",           () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatHighContrastIJTheme"));
         THEME_REGISTRY.put("Light Flat",              () -> UIManager.setLookAndFeel("com.formdev.flatlaf.intellijthemes.FlatLightFlatIJTheme"));
@@ -1195,12 +1193,13 @@ public class PreferencesPanel extends JPanel {
     }
 
     /**
-     * Returns the persisted theme display name, defaulting to OCC Midnight.
+     * Returns the persisted theme display name, defaulting to OCC Midnight (also for a theme no longer offered).
      *
      * @return saved theme name
      */
     public static String getSavedTheme() {
-        return prefs.get(THEME_KEY, com.cardpricer.util.MidnightLaf.NAME);
+        String saved = prefs.get(THEME_KEY, com.cardpricer.util.MidnightLaf.NAME);
+        return THEME_REGISTRY.containsKey(saved) ? saved : com.cardpricer.util.MidnightLaf.NAME;
     }
 
     /**

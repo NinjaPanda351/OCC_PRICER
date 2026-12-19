@@ -253,6 +253,10 @@ public class BuyRateService {
      * @param newBounties bounties to persist
      */
     public synchronized void saveBounties(List<BountyCard> newBounties) {
+        var names=new java.util.HashSet<String>();
+        for (BountyCard bounty:newBounties) if (!names.add(bounty.key()))
+            throw new IllegalArgumentException("Duplicate bounty for \""+bounty.cardName
+                    +"\". Keep one row per card name (capitalization is ignored).");
         writeLocalFile(rules, newBounties);
         bounties = buildBountyMap(newBounties);
         saveGeneration++;

@@ -9,7 +9,7 @@ The receiving POS requires commas in card names to be replaced with the literal 
 | Position | Field | Value |
 |---|---|---|
 | 1 | LINE NO | Sequential exported row number |
-| 2 | DEPARTMENT | Existing value `5` |
+| 2 | DEPARTMENT | Existing value `05` |
 | 3 | CATEGORY | Existing value `5.2` |
 | 4 | TYPE | Empty |
 | 5 | CODE | POS set alias, collector identifier and finish suffix, with set promos mapped to base foils |

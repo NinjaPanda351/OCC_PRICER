@@ -15,6 +15,9 @@ public record TradeDraft(UUID id, long revision, String trader, String customer,
     public void validateForApproval() {
         if (lines.stream().anyMatch(line -> "legacy-unverified".equals(line.printing().providerId())))
             throw new IllegalArgumentException("Re-enter recovered legacy lines to verify printing, finish and NM base before finalizing.");
+        // Receipts and history count cards in an int.
+        if (lines.stream().mapToLong(TradeLine::quantity).sum() > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Total card count is too large. Check the quantities.");
         settle();
     }
     public TradeDraft(UUID id,long revision,String trader,String customer,String identification,String checkNumber,

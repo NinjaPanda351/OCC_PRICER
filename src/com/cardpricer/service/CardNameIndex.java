@@ -12,6 +12,8 @@ public final class CardNameIndex {
     }
     private record Name(String normalized,String text,List<ProviderPrinting> cards) {}
     private static final Pattern MARKS=Pattern.compile("\\p{M}+"), SEPARATORS=Pattern.compile("[^\\p{L}\\p{N}]+");
+    /** The mark inside "S.N.O.T" or "B-I-N-G-O": a lone letter, a dot or hyphen, another lone letter. */
+    private static final Pattern ACRONYM=Pattern.compile("(?<![\\p{L}\\p{N}])(\\p{L})[.-](?=\\p{L}(?![\\p{L}\\p{N}]))");
     private final List<Name> names;
     private final Map<String,int[]> postings;
     private final Map<String,List<ProviderPrinting>> byNumber;
@@ -158,6 +160,7 @@ public final class CardNameIndex {
     }
     public static String normalize(String value) {
         String text=MARKS.matcher(Normalizer.normalize(value,Normalizer.Form.NFKD)).replaceAll("").toLowerCase(Locale.ROOT);
+        text=ACRONYM.matcher(text).replaceAll("$1");
         return SEPARATORS.matcher(text.replace("'","").replace("’","")).replaceAll(" ").trim();
     }
     private static final class Ints {

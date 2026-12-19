@@ -43,4 +43,17 @@ class CatalogRecoveryTest {
             assertThrows(java.io.IOException.class,catalog::loadFromDisk);assertEquals(2,catalog.getCardCount());
         } finally {Files.deleteIfExists(cache);catalog.invalidate();}
     }
+
+    @Test void theLoadedCatalogTellsTheParserWhichNumbersExist() throws Exception {
+        Path cache=AppDataDirectory.cache().toPath().resolve("catalog.ndjson.gz");
+        var catalog=ScryfallCatalogService.getInstance();
+        Card lettered=new Card("Lettered","UST","165e");lettered.setRarity("rare");lettered.setPrice("1");lettered.setProviderId("e");
+        try {
+            try(var gzip=new GZIPOutputStream(Files.newOutputStream(cache))) {gzip.write((ProviderCardMapper.toJson(lettered)+"\n").getBytes(StandardCharsets.UTF_8));}
+            catalog.loadFromDisk();
+            assertEquals("165e",com.cardpricer.util.CardCodeParser.parse("UST 165e").collectorNumber);
+            catalog.invalidate();
+            assertEquals("165",com.cardpricer.util.CardCodeParser.parse("UST 165e").collectorNumber);
+        } finally {Files.deleteIfExists(cache);catalog.invalidate();}
+    }
 }

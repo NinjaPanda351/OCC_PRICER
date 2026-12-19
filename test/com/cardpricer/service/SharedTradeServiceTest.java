@@ -152,6 +152,21 @@ class SharedTradeServiceTest {
         assertThrows(IOException.class,() -> service("B").update(corrected(original,"No"),1));
     }
 
+    @Test void historyBuiltWithoutCompanionFilesKeepsTheApprovedContents() throws Exception {
+        var draft=TradeRepositoryTest.draft("TST");
+        var approved=TradeApplicationService.outputs(draft,false).stream()
+                .map(job->new TradeRepository.Output(job.name(),"approved "+job.name())).toList();
+        repo("A").commit(draft,approved);
+        service("A").open(draft.id(),draft.revision());
+        var outputs=new JSONObject(Files.readString(SharedTradeService.documentPath(shared(),draft.id())))
+                .getJSONArray("versions").getJSONObject(0).getJSONArray("outputs");
+        assertEquals(approved.size(),outputs.length());
+        for(Object value:outputs) {
+            var job=(JSONObject)value;
+            assertEquals("approved "+job.getString("name"),job.getString("content"));
+        }
+    }
+
     @Test void missingSharedHistoryCannotRecreateAStaleRevision() throws Exception {
         var original=original();service("B").open(original.id(),1);
         Files.delete(SharedTradeService.documentPath(shared(),original.id()));

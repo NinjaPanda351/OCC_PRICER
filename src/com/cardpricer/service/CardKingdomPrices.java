@@ -146,7 +146,9 @@ public final class CardKingdomPrices {
 
     private static void add(Map<String, String> prices, JSONObject product) {
         String id = product.optString("scryfall_id", "");
-        BigDecimal price = new BigDecimal(product.optString("price_retail", "0"));
+        BigDecimal price;
+        try { price = new BigDecimal(product.optString("price_retail", "0")); }
+        catch (NumberFormatException bad) { return; } // one bad product must not lose the whole list
         if (id.isBlank() || price.signum() <= 0) return;
         String finish = !Boolean.parseBoolean(product.optString("is_foil")) ? ""
                 : product.optString("variation").contains("Etched") ? "E" : "F";

@@ -29,6 +29,16 @@ class CardKingdomPricesTest {
     }
 
     @Test
+    void skipsAProductWithAMalformedPrice() {
+        var list = CardKingdomPrices.parse(new StringReader("""
+                {"data":[
+                 {"scryfall_id":"a","is_foil":"false","variation":"","price_retail":"n/a"},
+                 {"scryfall_id":"b","is_foil":"false","variation":"","price_retail":null},
+                 {"scryfall_id":"c","is_foil":"false","variation":"","price_retail":"2.50"}]}"""));
+        assertEquals(java.util.Map.of("c|N", "2.50"), list.prices());
+    }
+
+    @Test
     void fillsOnlyMissingAndSecretLairPrices() {
         var prices = new CardKingdomPrices(directory.resolve("ck.tsv"));
         prices.use(new CardKingdomPrices.PriceList("2026-12-12", java.util.Map.of("a|N", "24.99", "a|F", "29.99")));

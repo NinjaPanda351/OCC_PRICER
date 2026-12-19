@@ -38,8 +38,9 @@ public final class ProviderCardMapper {
         }
         if (images != null) card.setImageUrl(images.optString("normal", null));
         card.setSearchText(searchText(json));
-        card.setTcgplayerIds(json.has("tcgplayer_id") ? json.get("tcgplayer_id").toString() : "",
-                json.has("tcgplayer_etched_id") ? json.get("tcgplayer_etched_id").toString() : "");
+        // isNull covers both a missing key and an explicit JSON null.
+        card.setTcgplayerIds(json.isNull("tcgplayer_id") ? "" : json.get("tcgplayer_id").toString(),
+                json.isNull("tcgplayer_etched_id") ? "" : json.get("tcgplayer_etched_id").toString());
         return card;
     }
     /** Shared strings: every printing of a card has the same rules text. */

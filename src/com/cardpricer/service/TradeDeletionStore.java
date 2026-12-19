@@ -72,36 +72,35 @@ final class TradeDeletionStore {
     }
     Deletion record(Deletion deletion,String sharedFolder) throws SQLException {
         synchronized(TradeDeletionService.LOCAL_LOCK) {
-            try(var c=repository.connect()) {
-                c.setAutoCommit(false);
-                try {
-                    try(var s=c.prepareStatement("SELECT document,shared_folder FROM trade_deletions WHERE record_key=?")) {
-                        s.setString(1,deletion.key());try(var rows=s.executeQuery()) {
-                            if(rows.next()) {
-                                deletion=deletion.merge(Deletion.parse(rows.getString(1)));
-                                if(sharedFolder.isBlank()) sharedFolder=rows.getString(2);
-                            }
+            return repository.write(c -> {
+                Deletion merged=deletion;
+                String folder=sharedFolder;
+                try(var s=c.prepareStatement("SELECT document,shared_folder FROM trade_deletions WHERE record_key=?")) {
+                    s.setString(1,merged.key());try(var rows=s.executeQuery()) {
+                        if(rows.next()) {
+                            merged=merged.merge(Deletion.parse(rows.getString(1)));
+                            if(folder.isBlank()) folder=rows.getString(2);
                         }
                     }
-                    var names=new TreeSet<>(deletion.files());
-                    if(deletion.tradeId()!=null) try(var s=c.prepareStatement("SELECT name FROM jobs WHERE trade_id=?")) {
-                        s.setString(1,deletion.tradeId().toString());try(var rows=s.executeQuery()) {
-                            while(rows.next()) TradeDeletionService.addCompanions(names,rows.getString(1));
-                        }
+                }
+                var names=new TreeSet<>(merged.files());
+                if(merged.tradeId()!=null) try(var s=c.prepareStatement("SELECT name FROM jobs WHERE trade_id=?")) {
+                    s.setString(1,merged.tradeId().toString());try(var rows=s.executeQuery()) {
+                        while(rows.next()) TradeDeletionService.addCompanions(names,rows.getString(1));
                     }
-                    deletion=new Deletion(deletion.key(),names);
-                    try(var s=c.prepareStatement("INSERT INTO trade_deletions VALUES(?,?,?) ON CONFLICT(record_key) DO UPDATE SET document=excluded.document,shared_folder=excluded.shared_folder")) {
-                        s.setString(1,deletion.key());s.setString(2,deletion.json().toString());s.setString(3,sharedFolder);s.executeUpdate();
-                    }
-                    try(var s=c.prepareStatement("INSERT OR IGNORE INTO deleted_trade_files VALUES(?,?)")) {
-                        for(String name:deletion.files()) { s.setString(1,name);s.setString(2,deletion.key());s.addBatch(); }s.executeBatch();
-                    }
-                    try(var s=c.prepareStatement("UPDATE jobs SET status='deleted',error=NULL WHERE trade_id=? OR name IN (SELECT name FROM deleted_trade_files)")) {
-                        s.setString(1,deletion.tradeId()==null ? "" : deletion.tradeId().toString());s.executeUpdate();
-                    }
-                    c.commit();return deletion;
-                } catch(Exception failure) { c.rollback();throw failure; }
-            }
+                }
+                merged=new Deletion(merged.key(),names);
+                try(var s=c.prepareStatement("INSERT INTO trade_deletions VALUES(?,?,?) ON CONFLICT(record_key) DO UPDATE SET document=excluded.document,shared_folder=excluded.shared_folder")) {
+                    s.setString(1,merged.key());s.setString(2,merged.json().toString());s.setString(3,folder);s.executeUpdate();
+                }
+                try(var s=c.prepareStatement("INSERT OR IGNORE INTO deleted_trade_files VALUES(?,?)")) {
+                    for(String name:merged.files()) { s.setString(1,name);s.setString(2,merged.key());s.addBatch(); }s.executeBatch();
+                }
+                try(var s=c.prepareStatement("UPDATE jobs SET status='deleted',error=NULL WHERE trade_id=? OR name IN (SELECT name FROM deleted_trade_files)")) {
+                    s.setString(1,merged.tradeId()==null ? "" : merged.tradeId().toString());s.executeUpdate();
+                }
+                return merged;
+            });
         }
     }
 }

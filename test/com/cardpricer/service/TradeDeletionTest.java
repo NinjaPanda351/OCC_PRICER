@@ -130,6 +130,25 @@ class TradeDeletionTest {
         assertEquals(0,deletions("A",shared).sync().pending());assertTrue(exports(shared).isEmpty());
     }
 
+    @Test void oneBadRevisionDocumentDoesNotHoldBackLaterDeletions() throws Exception {
+        Path shared=temp.resolve("shared");
+        var repository=repo("A");var service=deletions("A",shared); // The share is offline while both are deleted.
+        var drafts=List.of(TradeRepositoryTest.draft("TST"),TradeRepositoryTest.draft("PLST"));
+        for(var draft:drafts) {
+            repository.commit(draft,TradeApplicationService.outputs(draft,false));
+            service.delete(TradeHistoryService.loadAll(local("A").toString(),"").stream()
+                    .filter(record->draft.id().equals(record.tradeId)).findFirst().orElseThrow());
+        }
+        Files.createDirectories(shared.resolve(SharedTradeService.DIRECTORY));
+        for(var draft:drafts) Files.writeString(SharedTradeService.documentPath(shared,draft.id()),
+                new JSONObject().put("id",UUID.randomUUID().toString()).toString());
+        assertEquals(0,service.sync().pending());
+        for(var draft:drafts) {
+            assertTrue(TradeDeletionService.isSharedDeleted(shared,"trade:"+draft.id(),null));
+            assertTrue(Files.exists(SharedTradeService.documentPath(shared,draft.id()))); // Another trade's history is kept.
+        }
+    }
+
     @Test void sharedDeletionCannotEscapeTradeDirectory() throws Exception {
         Path shared=Files.createDirectory(temp.resolve("shared"));Path outside=temp.resolve("outside.csv");Files.writeString(outside,"keep");
         String key="receipt:bad.txt";

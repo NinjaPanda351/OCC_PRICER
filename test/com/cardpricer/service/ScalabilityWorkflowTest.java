@@ -54,6 +54,16 @@ class ScalabilityWorkflowTest {
         queue.submit(first,()->written.add(1001),failure->assertNull(failure));workers.removeFirst().run();queue.flush(Duration.ofSeconds(1));
     }
 
+    @Test void flushingOneDraftIgnoresAnotherDraftsFailureWithoutForgettingIt() {
+        var workers=new ArrayList<Runnable>();var queue=new DraftSaveQueue(workers::add,2);
+        UUID broken=UUID.randomUUID(),other=UUID.randomUUID();
+        queue.submit(broken,()-> { throw new IllegalStateException("disk full"); },failure->{});
+        queue.submit(other,()->{},failure->{});workers.removeFirst().run();
+        queue.flush(other,Duration.ofSeconds(1));
+        assertThrows(IllegalStateException.class,()->queue.flush(broken,Duration.ofSeconds(1)));
+        assertThrows(IllegalStateException.class,()->queue.flush(Duration.ofSeconds(1)));
+    }
+
     @Test void independentDraftsAndEditParentSurviveRestartAndOnlyApprovedDraftIsRemoved() throws Exception {
         Path database=temp.resolve("ledger.sqlite");var repo=new TradeRepository(database);
         var first=TradeRepositoryTest.draft("TST");var second=TradeRepositoryTest.draft("PLST");

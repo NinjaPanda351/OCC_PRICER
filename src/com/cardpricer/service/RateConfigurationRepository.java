@@ -2,7 +2,6 @@ package com.cardpricer.service;
 import com.cardpricer.util.AtomicFiles;
 import org.json.JSONObject;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.util.UUID;
 
@@ -16,6 +15,14 @@ public final class RateConfigurationRepository {
         localMutex=LOCAL_LOCKS.computeIfAbsent(this.local, ignored -> new Object());
     }
     public Path path() { return local; }
+    private static SharedFileLock lockFor(Path file) throws IOException {
+        return SharedFileLock.tryAcquire(file.resolveSibling(file.getFileName()+".lock"));
+    }
+    private SharedFileLock lockLocal() throws IOException {
+        SharedFileLock lock=SharedFileLock.acquire(local.resolveSibling(local.getFileName()+".lock"),java.time.Duration.ofSeconds(10));
+        if (lock==null) throw new IOException("Local rates are busy. Retry when the other save finishes.");
+        return lock;
+    }
     public JSONObject read() throws IOException {
         return Files.exists(local) ? new JSONObject(Files.readString(local)) : new JSONObject();
     }
@@ -23,8 +30,7 @@ public final class RateConfigurationRepository {
         synchronized (localMutex) {
             validate(data);
             Files.createDirectories(local.getParent());
-            try (FileChannel channel = FileChannel.open(local.resolveSibling(local.getFileName()+".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 var lock = channel.lock()) {
+            try (var lock = lockLocal()) {
                 JSONObject previous = read();
                 if (!previous.optString("revision").equals(expected)) throw new IOException("Rate configuration changed. Reload before saving.");
                 JSONObject next = new JSONObject(data.toString()).put("schema",1).put("revision",UUID.randomUUID().toString())
@@ -48,10 +54,8 @@ public final class RateConfigurationRepository {
             Path shared = review.shared().toAbsolutePath().normalize();
             if (local.equals(shared)) throw new IOException("Local and shared configuration paths must differ");
             Files.createDirectories(local.getParent());
-            try (FileChannel localLock = FileChannel.open(local.resolveSibling(local.getFileName()+".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 var heldLocal = localLock.lock();
-                 FileChannel sharedLock = FileChannel.open(shared.resolveSibling(shared.getFileName()+".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 var heldShared = sharedLock.tryLock()) {
+            try (var heldLocal = lockLocal();
+                 var heldShared = lockFor(shared)) {
                 if (heldShared == null) throw new IOException("Shared rates are busy. Review again when the other save finishes.");
                 String here = Files.exists(local) ? Files.readString(local) : "";
                 String there = Files.exists(shared) ? Files.readString(shared) : "";
@@ -73,8 +77,7 @@ public final class RateConfigurationRepository {
                 if (replaceShared && !there.isBlank()) AtomicFiles.write(shared.resolveSibling(shared.getFileName()+".previous"), there);
                 if (replaceShared) AtomicFiles.write(shared, next.toString(2));
                 AtomicFiles.write(local, next.toString(2));
-            } catch (java.nio.channels.OverlappingFileLockException busy) {
-                throw new IOException("Shared rates are busy. Review again when the other save finishes.", busy);
+                markSynced(shared);
             }
         }
     }
@@ -83,42 +86,58 @@ public final class RateConfigurationRepository {
             shared=shared.toAbsolutePath().normalize();
             if (local.equals(shared)) throw new IOException("Local and shared configuration paths must differ");
             Files.createDirectories(local.getParent());
-            try (FileChannel localLock = FileChannel.open(local.resolveSibling(local.getFileName()+".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 var heldLocal = localLock.lock();
-                 FileChannel sharedLock = FileChannel.open(shared.resolveSibling(shared.getFileName()+".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 var heldShared = sharedLock.tryLock()) {
-                if (heldShared == null) return "pending sync";
+            try (var heldLocal = lockLocal();
+                 var heldShared = lockFor(shared)) {
+                if (heldShared == null) return "pending sync: shared rates are busy; retrying";
+                boolean absent=Files.notExists(shared);
+                if (!absent && !Files.exists(shared)) return "pending sync: shared rates cannot be read; retrying";
                 JSONObject here=read();
                 JSONObject there=Files.exists(shared) ? new JSONObject(Files.readString(shared)) : new JSONObject();
                 String localRevision=here.optString("revision"), remoteRevision=there.optString("revision");
                 if (!there.isEmpty() && remoteRevision.isBlank())
                     return "conflict: older shared rates need migration; click Review shared rates";
                 if (here.isEmpty()) {
-                    if (!there.isEmpty()) { validate(there); AtomicFiles.write(local,there.put("pending",false).toString(2)); }
+                    if (!there.isEmpty()) { validate(there); AtomicFiles.write(local,there.put("pending",false).toString(2)); markSynced(shared); }
                     return "synced";
+                }
+                // Populate an empty folder. A clean copy never restores a document this folder has since lost.
+                if (absent && (here.optBoolean("pending") || !hasSynced(shared))) {
+                    validate(here);
+                    if (localRevision.isEmpty()) here.put("schema",1).put("revision",UUID.randomUUID().toString()).put("parent","");
+                    AtomicFiles.write(shared,here.put("pending",false).toString(2)); AtomicFiles.write(local,here.toString(2));
+                    markSynced(shared); return "synced";
                 }
                 if (localRevision.equals(remoteRevision) && !localRevision.isEmpty()) {
                     JSONObject localContent = new JSONObject(here.toString()), sharedContent = new JSONObject(there.toString());
                     localContent.remove("pending"); sharedContent.remove("pending");
                     if (!localContent.similar(sharedContent)) return "conflict: equal revision has different contents; review shared rates";
-                    AtomicFiles.write(local,here.put("pending",false).toString(2)); return "synced";
+                    AtomicFiles.write(local,here.put("pending",false).toString(2)); markSynced(shared); return "synced";
                 }
                 if (here.optBoolean("pending") && remoteRevision.equals(here.optString("parent"))) {
                     validate(here);
                     if (Files.exists(shared)) AtomicFiles.write(shared.resolveSibling(shared.getFileName()+".previous"),there.toString());
-                    AtomicFiles.write(shared,here.put("pending",false).toString(2)); AtomicFiles.write(local,here.toString(2)); return "synced";
+                    AtomicFiles.write(shared,here.put("pending",false).toString(2)); AtomicFiles.write(local,here.toString(2));
+                    markSynced(shared); return "synced";
                 }
                 if (!here.optBoolean("pending") && !there.isEmpty()) {
                     // A clean workstation can miss several shared revisions while offline.
                     validate(there);
                     AtomicFiles.write(local.resolveSibling(local.getFileName()+".previous"),here.toString(2));
-                    AtomicFiles.write(local,there.put("pending",false).toString(2)); return "synced";
+                    AtomicFiles.write(local,there.put("pending",false).toString(2)); markSynced(shared); return "synced";
                 }
                 return "conflict: local and shared rates differ; click Review shared rates";
-            } catch (java.nio.channels.OverlappingFileLockException busy) {
-                return "pending sync: shared rates are busy; retrying";
             }
         }
+    }
+    /** Shared documents this workstation has exchanged rates with, one path per line. */
+    private Path syncedList() { return local.resolveSibling(local.getFileName()+".synced"); }
+    private boolean hasSynced(Path shared) throws IOException {
+        return Files.exists(syncedList()) && Files.readAllLines(syncedList()).contains(shared.toString());
+    }
+    private void markSynced(Path shared) throws IOException {
+        if (hasSynced(shared)) return;
+        String previous=Files.exists(syncedList()) ? Files.readString(syncedList()) : "";
+        AtomicFiles.write(syncedList(),previous+shared+"\n");
     }
     public static void validate(JSONObject data) throws IOException {
         if (data.optInt("schema",1)!=1) throw new IOException("Unsupported rate configuration schema");

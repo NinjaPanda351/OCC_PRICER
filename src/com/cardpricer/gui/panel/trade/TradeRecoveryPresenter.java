@@ -13,16 +13,16 @@ import java.util.function.Consumer;
 public final class TradeRecoveryPresenter {
     private TradeRecoveryPresenter() {}
 
-    public static void park(Component owner,Runnable capture,Runnable startNew) {
+    public static void park(Component owner,UUID current,Runnable capture,Runnable startNew) {
         try { capture.run(); }
         catch(RuntimeException failure) { error(owner,failure);return; }
-        run(owner,"Saving draft",()-> { TradeSessionService.flush();return true; },ignored -> startNew.run());
+        run(owner,"Saving draft",()-> { TradeSessionService.flush(current);return true; },ignored -> startNew.run());
     }
 
     public static void choose(Component owner,UUID current,Runnable capture,Consumer<TradeRepository.RecoveryDraft> restore) {
         try { capture.run(); }
         catch(RuntimeException failure) { error(owner,failure);return; }
-        run(owner,"Loading drafts",()-> { TradeSessionService.flush();return TradeSessionService.drafts(); },drafts -> {
+        run(owner,"Loading drafts",()-> { if(current!=null) TradeSessionService.flush(current);return TradeSessionService.drafts(); },drafts -> {
             var choices=drafts.stream().filter(d->!d.id().equals(current)).toArray(TradeRepository.DraftSummary[]::new);
             if(choices.length==0) { JOptionPane.showMessageDialog(owner,"No other saved drafts.");return; }
             var list=new JList<>(choices);list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);list.setSelectedIndex(0);

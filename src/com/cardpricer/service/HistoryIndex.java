@@ -13,7 +13,11 @@ import java.util.*;
 final class HistoryIndex {
     record Entry(String source, String stamp, TradeRecord record) {}
     record Loaded(TradeRecord record, String body) {}
-    record Scan(int reads, boolean available) {}
+    record Scan(int reads, boolean available, List<String> skipped) {}
+    /** A file whose content is unusable, as opposed to a folder or connection that failed. */
+    static final class BadFile extends java.io.IOException {
+        BadFile(String message,Throwable cause) { super(message,cause); }
+    }
     interface Loader {
         Loaded read(Path file) throws Exception;
         /** Durably saves whatever {@link #read} is holding. Runs before the index is published, even if the scan fails. */
@@ -104,44 +108,65 @@ final class HistoryIndex {
             try(var rows=s.executeQuery()) { while(rows.next()) old.put(rows.getString(1),rows.getString(2)); }
         }
         var changed=new LinkedHashMap<String,Loaded>();var stamps=new HashMap<String,String>();
-        var present=new HashSet<String>();
+        var present=new HashSet<String>();var skipped=new ArrayList<String>();
         try {
             if (!Files.isDirectory(directory)) {
-                if (keepOffline) return new Scan(0,false);
+                if (keepOffline) return new Scan(0,false,List.of());
                 if (!Files.notExists(directory)) throw new java.io.IOException("History folder unavailable: "+directory);
             } else try(var files=Files.newDirectoryStream(directory)) {
+                boolean disturbed=false;
                 for(Path file:files) {
                     String name=file.getFileName().toString();
                     if (!name.endsWith(kind.equals("revision") ? ".json" : ".txt") || ignored.contains(name)) continue;
                     if(deleted.containsFile(name) || (kind.equals("revision") && deleted.keys().contains("trade:"+name.substring(0,name.length()-5)))) continue;
-                    var attributes=Files.readAttributes(file,BasicFileAttributes.class);
-                    if (!attributes.isRegularFile()) continue;
-                    String source="file:"+file.toAbsolutePath().normalize();present.add(source);
-                    String stamp=attributes.lastModifiedTime()+":"+attributes.size();
-                    if (kind.equals("receipt")) {
-                        Path companion=file.resolveSibling(name.substring(0,name.length()-4)+".json");
-                        try { var a=Files.readAttributes(companion,BasicFileAttributes.class);stamp+=":"+a.lastModifiedTime()+":"+a.size(); }
-                        catch (NoSuchFileException absent) { stamp+=":no-json"; }
+                    String source="file:"+file.toAbsolutePath().normalize();
+                    // One bad file is skipped and reported; its earlier entry, if any, is retained.
+                    try {
+                        var attributes=Files.readAttributes(file,BasicFileAttributes.class);
+                        if (!attributes.isRegularFile()) continue;
+                        present.add(source);
+                        String stamp=attributes.lastModifiedTime()+":"+attributes.size();
+                        var existing=old.get(source);
+                        if (kind.equals("receipt")) {
+                            Path companion=file.resolveSibling(name.substring(0,name.length()-4)+".json");
+                            try { var a=Files.readAttributes(companion,BasicFileAttributes.class);stamp+=":"+a.lastModifiedTime()+":"+a.size(); }
+                            catch (NoSuchFileException absent) { stamp+=":no-json"; }
+                            catch (FileSystemException unreadable) {
+                                if (existing!=null) throw unreadable;
+                                stamp+=":unreadable-json";
+                            }
+                        }
+                        if (existing!=null && existing.equals(stamp)) continue;
+                        var loaded=loader.read(file);
+                        loaded.record().totalValue.movePointRight(2).longValueExact(); // The listing stores whole cents.
+                        changed.put(source,loaded);stamps.put(source,stamp);
+                    } catch (NoSuchFileException gone) {
+                        disturbed=true;
+                        if (Files.exists(file,LinkOption.NOFOLLOW_LINKS)) { present.add(source);skipped.add(name); }
+                        else present.remove(source);
+                    } catch (FileSystemException | java.nio.charset.CharacterCodingException | BadFile | RuntimeException bad) {
+                        disturbed=true;present.add(source);skipped.add(name);
                     }
-                    var existing=old.get(source);
-                    if (existing!=null && existing.equals(stamp)) continue;
-                    changed.put(source,loader.read(file));stamps.put(source,stamp);
                 }
+                // If the folder itself dropped out, publish nothing.
+                if (disturbed) try(var stillThere=Files.newDirectoryStream(directory)) { stillThere.iterator(); }
             }
-        } finally { loader.flush(); } // Legacy originals must be saved before their source is marked indexed.
-        if(changed.isEmpty() && present.containsAll(old.keySet())) return new Scan(0,true);
-        // Publish a complete directory scan atomically; a network failure retains the previous cache.
-        try (var c=repository.connect()) {
-            c.setAutoCommit(false);
-            try {
-                for(var e:changed.entrySet()) put(c,e.getKey(),scope,kind,stamps.get(e.getKey()),e.getValue());
-                try(var delete=c.prepareStatement("DELETE FROM history_entries WHERE source=?")) {
-                    for(String missing:old.keySet()) if(!present.contains(missing)) { delete.setString(1,missing);delete.addBatch(); }
-                    delete.executeBatch();
-                }
-                c.commit();
-            } catch(Exception failure) { c.rollback();throw failure; }
+        } catch (Throwable failure) {
+            // Still save what was read, without hiding why the scan stopped.
+            try { loader.flush(); } catch (Exception unsaved) { failure.addSuppressed(unsaved); }
+            throw failure;
         }
-        return new Scan(changed.size(),true);
+        loader.flush(); // Legacy originals must be saved before their source is marked indexed.
+        if(changed.isEmpty() && present.containsAll(old.keySet())) return new Scan(0,true,skipped);
+        // Publish a complete directory scan atomically; a network failure retains the previous cache.
+        repository.write(c -> {
+            for(var e:changed.entrySet()) put(c,e.getKey(),scope,kind,stamps.get(e.getKey()),e.getValue());
+            try(var delete=c.prepareStatement("DELETE FROM history_entries WHERE source=?")) {
+                for(String missing:old.keySet()) if(!present.contains(missing)) { delete.setString(1,missing);delete.addBatch(); }
+                delete.executeBatch();
+            }
+            return null;
+        });
+        return new Scan(changed.size(),true,skipped);
     }
 }

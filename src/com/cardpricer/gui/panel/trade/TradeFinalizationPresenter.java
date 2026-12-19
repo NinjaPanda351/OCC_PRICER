@@ -20,7 +20,7 @@ public final class TradeFinalizationPresenter {
         progress.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);progress.pack();progress.setLocationRelativeTo(owner);
         SwingWorker<Integer,Void> worker=new SwingWorker<>() {
             protected Integer doInBackground() throws Exception {
-                TradeSessionService.flush();
+                TradeSessionService.flush(draft.id());
                 String shared=com.cardpricer.gui.panel.PreferencesPanel.getSharedTradesFolder();
                 var repository=new TradeRepository(ledger);
                 repository.saveRecoveryDraft(draft,editingRevision);

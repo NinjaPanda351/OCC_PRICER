@@ -16,8 +16,8 @@ public final class TradeTableModel extends DefaultTableModel {
     private final com.cardpricer.service.ConditionPricing conditionPricing = com.cardpricer.service.ConditionPricing.standard(pricing);
     private final Set<Row> dirty = new LinkedHashSet<>();
     private BigDecimal market=BigDecimal.ZERO, credit=BigDecimal.ZERO, check=BigDecimal.ZERO;
-    private int quantity;
-    public record Summary(BigDecimal market, BigDecimal credit, BigDecimal check, int quantity) {}
+    private long quantity; // saved trades from before the per-line limit can exceed an int
+    public record Summary(BigDecimal market, BigDecimal credit, BigDecimal check, long quantity) {}
     private static final class Row {
         final TradeItem item;
         Condition condition;
@@ -42,11 +42,15 @@ public final class TradeTableModel extends DefaultTableModel {
     public void setWorkingCondition(String condition) { workingCondition = Condition.valueOf(condition).name(); }
     /** Adds a new single card at the working condition, priced through the normal condition re-pricing path. */
     public void addTradeAtWorkingCondition(TradeItem item, BigDecimal nmValue) {
+        addTradeAtCondition(item, nmValue, workingCondition);
+    }
+    /** As above, at the condition that was in force when the card was entered. */
+    public void addTradeAtCondition(TradeItem item, BigDecimal nmValue, String condition) {
         addTrade(item, "NM", nmValue);
-        if (!"NM".equals(workingCondition)) {
+        if (!"NM".equals(condition)) {
             int index = rows.size() - 1;
             Row row = rows.get(index);
-            row.condition = Condition.valueOf(workingCondition);
+            row.condition = Condition.valueOf(condition);
             recomputeValue(row);
             fireTableRowsUpdated(index, index);
         }
@@ -214,7 +218,12 @@ public final class TradeTableModel extends DefaultTableModel {
                 workingCondition=row.condition.name();
                 recomputeValue(row);
             }
-            case 4 -> row.item.setQuantity(Integer.parseInt(value.toString()));
+            case 4 -> {
+                int entered=Integer.parseInt(value.toString());
+                if(entered>TradeItem.MAX_QUANTITY && entered!=row.item.getQuantity())
+                    throw new IllegalArgumentException("Quantity can be at most "+TradeItem.MAX_QUANTITY+" per line");
+                row.item.setQuantity(entered);
+            }
             case 5 -> {
                 row.value=money(new BigDecimal(value.toString().replace("$", "").trim()));
                 row.item.setManualOverride(row.condition.name(),row.value);

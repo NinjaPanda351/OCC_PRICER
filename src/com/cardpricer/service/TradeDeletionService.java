@@ -4,8 +4,6 @@ import com.cardpricer.model.TradeRecord;
 import com.cardpricer.util.AtomicFiles;
 import org.json.JSONObject;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -22,18 +20,17 @@ public final class TradeDeletionService {
         this.repository=repository;store=new TradeDeletionStore(repository);
         this.local=local.toAbsolutePath().normalize();this.shared=shared==null ? null : shared.toAbsolutePath().normalize();
     }
-    public record Result(int pending) {}
+    /** {@code unreadable} names shared deletion records that were skipped; they are also counted as pending. */
+    public record Result(int pending,List<String> unreadable) {}
     interface Operation<T> { T run() throws Exception; }
 
     /** Serialize shared file publication with deletion, including between separate workstations. */
     static <T> T withSharedLock(Path shared,Operation<T> operation) throws Exception {
         if(!Files.isDirectory(shared)) throw new IOException("Shared trades folder unavailable");
         Path directory=shared.resolve(DIRECTORY);Files.createDirectories(directory);
-        try(var channel=FileChannel.open(directory.resolve("files.lock"),StandardOpenOption.CREATE,StandardOpenOption.WRITE)) {
-            try(var lock=channel.tryLock()) {
-                if(lock==null) throw new IOException("Shared trade files are busy; retry shortly");
-                return operation.run();
-            } catch(OverlappingFileLockException busy) { throw new IOException("Shared trade files are busy; retry shortly",busy); }
+        try(var lock=SharedFileLock.tryAcquire(directory.resolve("files.lock"))) {
+            if(lock==null) throw new IOException("Shared trade files are busy; retry shortly");
+            return operation.run();
         }
     }
     private static String hash(String text) { return AtomicFiles.hash(text.getBytes(StandardCharsets.UTF_8)); }
@@ -42,7 +39,7 @@ public final class TradeDeletionService {
         if(key!=null && Files.exists(marker(shared,key))) return true;
         return name!=null && Files.exists(shared.resolve(DIRECTORY).resolve("files").resolve(hash(name.toLowerCase(Locale.ROOT))));
     }
-    private static List<Deletion> readShared(Path shared) throws IOException {
+    private static List<Deletion> readShared(Path shared,Collection<String> unreadable) throws IOException {
         Path directory=shared.resolve(DIRECTORY);
         if(Files.notExists(directory)) return List.of();
         var result=new ArrayList<Deletion>();
@@ -52,7 +49,9 @@ public final class TradeDeletionService {
                     var deletion=Deletion.parse(Files.readString(file));
                     if(!file.getFileName().equals(marker(shared,deletion.key()).getFileName())) throw new IOException("Deletion filename does not match its trade");
                     result.add(deletion);
-                } catch(RuntimeException invalid) { throw new IOException("Invalid trade deletion record: "+file.getFileName(),invalid); }
+                } catch(NoSuchFileException gone) { /* Removed while listing. */ }
+                // One bad record must not hold back the rest. Its existence still blocks publication of that trade.
+                catch(IOException | RuntimeException invalid) { unreadable.add(file.getFileName().toString()); }
             }
         }
         return result;
@@ -121,33 +120,45 @@ public final class TradeDeletionService {
         boolean sharedIsLocal=shared!=null && shared.equals(local);
         int pending=sharedIsLocal ? 0 : cleanupLocal();
         List<TradeDeletionStore.Saved> saved=store.all();
-        if(shared==null) return new Result(pending+(int)saved.stream().filter(s->!s.sharedFolder().isBlank()).count());
+        var unreadable=new ArrayList<String>();
+        if(shared==null) return new Result(pending+(int)saved.stream().filter(s->!s.sharedFolder().isBlank()).count(),unreadable);
         try {
             pending+=withSharedLock(shared,()->{
-                for(var deletion:readShared(shared)) store.record(deletion,shared.toString());
-                int failures=0;
+                for(var deletion:readShared(shared,unreadable)) store.record(deletion,shared.toString());
+                int failures=unreadable.size();
                 for(var entry:store.all()) {
                     if(!entry.sharedFolder().isBlank() && !Path.of(entry.sharedFolder()).equals(shared)) continue;
                     var deletion=entry.deletion();
                     Path marker=marker(shared,deletion.key());
-                    if(deletion.tradeId()!=null && !Files.exists(marker)) deletion=discoverOlderExports(shared,deletion);
+                    boolean damaged=Files.exists(marker) && isUnparseable(marker);
+                    if(deletion.tradeId()!=null && (damaged || !Files.exists(marker))) deletion=discoverOlderExports(shared,deletion);
                     Path document=deletion.tradeId()==null ? null : SharedTradeService.documentPath(shared,deletion.tradeId());
+                    boolean keepDocument=false;
                     if(document!=null && Files.isRegularFile(document)) {
+                        // One bad document must not hold back the other deletions; continue with the known identity.
                         try {
                             var json=new JSONObject(Files.readString(document));
-                            if(!deletion.tradeId().toString().equals(json.getString("id"))) throw new IOException("Shared trade identity mismatch");
-                            deletion=deletion.merge(new Deletion(deletion.key(),documentNames(json)));
-                        } catch(RuntimeException invalid) { /* Delete a malformed saved trade using its known identity and files. */ }
+                            if(deletion.tradeId().toString().equals(json.getString("id")))
+                                deletion=deletion.merge(new Deletion(deletion.key(),documentNames(json)));
+                            else keepDocument=true; // It describes another trade: leave its names and history alone.
+                        } catch(java.nio.charset.CharacterCodingException | RuntimeException invalid) { /* Delete a malformed saved trade using its known identity and files. */ }
+                        catch(IOException unavailable) {
+                            // It may name more exports once readable or repaired, so keep it and retry.
+                            keepDocument=true;failures++;
+                        }
                     }
                     deletion=store.record(deletion,shared.toString());
                     String text=deletion.json().toString();
-                    if(!Files.exists(marker) || !Deletion.parse(Files.readString(marker)).equals(deletion)) AtomicFiles.write(marker,text);
+                    if(damaged || !Files.exists(marker)) AtomicFiles.write(marker,text);
+                    else try {
+                        if(!Deletion.parse(Files.readString(marker)).equals(deletion)) AtomicFiles.write(marker,text);
+                    } catch(IOException | RuntimeException preserved) { /* Unreadable or from a newer version: leave it. */ }
                     Path fileMarkers=shared.resolve(DIRECTORY).resolve("files");Files.createDirectories(fileMarkers);
                     for(String name:deletion.files()) {
                         Path blocked=fileMarkers.resolve(hash(name.toLowerCase(Locale.ROOT)));
                         if(!Files.exists(blocked)) AtomicFiles.write(blocked,"");
                     }
-                    failures+=removeFiles(shared,deletion);
+                    failures+=removeFiles(shared,deletion,keepDocument);
                 }
                 return failures;
             });
@@ -155,7 +166,13 @@ public final class TradeDeletionService {
             // The intent is durable locally; subsequent background passes retry publication/cleanup.
             pending++;
         }
-        return new Result(pending+(sharedIsLocal ? 0 : cleanupLocal()));
+        return new Result(pending+(sharedIsLocal ? 0 : cleanupLocal()),List.copyOf(unreadable));
+    }
+    /** True only for a damaged copy whose content was read and is not a JSON document at all. */
+    private static boolean isUnparseable(Path file) {
+        try { new JSONObject(Files.readString(file));return false; }
+        catch(java.nio.charset.CharacterCodingException | org.json.JSONException damaged) { return true; }
+        catch(IOException unavailable) { return false; }
     }
     private int cleanupLocal() throws Exception {
         synchronized(LOCAL_LOCK) {
@@ -168,7 +185,7 @@ public final class TradeDeletionService {
                     if(deletion.tradeId().toString().equals(json.getString("id")))
                         deletion=store.record(deletion.merge(new Deletion(deletion.key(),documentNames(json))),entry.sharedFolder());
                 } catch(IOException | RuntimeException invalid) { /* Known files can still be removed. */ }
-                pending+=removeFiles(local,deletion);
+                pending+=removeFiles(local,deletion,false);
             }
             return pending;
         }
@@ -195,10 +212,10 @@ public final class TradeDeletionService {
         }
         return new Deletion(deletion.key(),names);
     }
-    private static int removeFiles(Path directory,Deletion deletion) {
+    private static int removeFiles(Path directory,Deletion deletion,boolean keepDocument) {
         int pending=0;
         for(String name:deletion.files()) try { Files.deleteIfExists(child(directory,name)); } catch(IOException failure) { pending++; }
-        if(deletion.tradeId()!=null) try { Files.deleteIfExists(SharedTradeService.documentPath(directory,deletion.tradeId())); }
+        if(!keepDocument && deletion.tradeId()!=null) try { Files.deleteIfExists(SharedTradeService.documentPath(directory,deletion.tradeId())); }
         catch(IOException failure) { pending++; }
         return pending;
     }

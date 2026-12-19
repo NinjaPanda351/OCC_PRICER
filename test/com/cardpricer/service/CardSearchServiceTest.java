@@ -215,4 +215,66 @@ class CardSearchServiceTest {
         try { if(!latch.await(5,TimeUnit.SECONDS)) throw new AssertionError("Test request was never released"); }
         catch(InterruptedException failure) { Thread.currentThread().interrupt();throw new AssertionError(failure); }
     }
+
+    private static Card finishes(Card card,String... finishes) {
+        card.setFinishes(List.of(finishes));
+        if(!card.getFinishes().contains("nonfoil")) card.setPrice(null);
+        return card;
+    }
+
+    @Test void foilOnlyAndEtchedOnlyPrintingsTypedBareResolveOffline() throws Exception {
+        var etched=finishes(card("Etched","MPS","26"),"etched");etched.setFoilPrice(null);etched.setEtchedPrice("5.00");
+        var service=new CardSearchService(new Catalog(finishes(card("Foil","SLD","60"),"foil"),etched),offline());
+        assertEquals("Foil",service.lookup(CardCodeParser.parse("SLD 60")).get(2,TimeUnit.SECONDS).getName());
+        var found=service.lookup(CardCodeParser.parse("MPS 26")).get(2,TimeUnit.SECONDS);
+        assertFalse(CardSearchService.hasPrice(found,""),"Callers still see there is no normal price");
+    }
+
+    @Test void anUnpricedFoilOrEtchedOnlyCatalogCopyTriesTheLivePriceAndSurvivesBeingOffline() throws Exception {
+        var foil=finishes(card("Foil","FDN","60"),"foil");foil.setFoilPrice(null);
+        var etched=finishes(card("Etched","MPS","26"),"etched");etched.setFoilPrice(null);
+        var live=finishes(card("Foil","FDN","60"),"foil");live.setFoilPrice("7.00");
+        var api=new ScryfallApiService() {
+            @Override public JSONObject makeApiCall(String url) throws ScryfallApiException {
+                if(url.contains("/fdn/60")) return ProviderCardMapper.toJson(live);
+                throw new ScryfallApiException("offline");
+            }
+        };
+        var service=new CardSearchService(new Catalog(foil,etched),api);
+        assertEquals("7.00",service.lookup(CardCodeParser.parse("FDN 60")).get(2,TimeUnit.SECONDS).getFoilPrice());
+        assertEquals("Etched",service.lookup(CardCodeParser.parse("MPS 26")).get(2,TimeUnit.SECONDS).getName());
+    }
+
+    @Test void namesWithColonsOrQuotesAreSearchedLocallyAndExpressionsStayOnline() throws Exception {
+        var urls=new ArrayList<String>();
+        var api=new ScryfallApiService() {
+            @Override public JSONObject makeApiCall(String url) { synchronized(urls) { urls.add(url); } return result(); }
+        };
+        var search=new CardSearchService(new Catalog(card("Summon: Anima","FIN","1"),card("Circle of Protection: Red","LEA","2"),
+                card("\"Ach! Hans, Run!\"","UNH","3"),card("Lightning Bolt","LEA","4")),api);
+        for(String name:List.of("Summon: Anima","Circle of Protection: Red","\"Ach! Hans, Run!\"","\"Ach! Ha")) {
+            var found=search.search(name,"",false).get(2,TimeUnit.SECONDS);
+            assertFalse(found.online(),name);assertEquals(1,found.total(),name);
+        }
+        assertTrue(urls.isEmpty());
+        for(String query:List.of("t:creature","\"Lightning Bolt\"","!\"Lightning Bolt\"","o:\"draw a card\"","cmc >= 3"))
+            assertTrue(search.search(query,"",false).get(2,TimeUnit.SECONDS).online(),query);
+    }
+
+    @Test void dottedAndHyphenatedAcronymsFindTheirCard() throws Exception {
+        var search=new CardSearchService(new Catalog(card("B-I-N-G-O","UNH","1"),card("S.N.O.T.","UNH","2"),
+                card("M.O.D.O.K.","MSH","3"),card("Big Game Hunter","PLC","4")),offline());
+        for(var pair:List.of(new String[]{"B-I-N-G-O","B-I-N-G-O"},new String[]{"bingo","B-I-N-G-O"},new String[]{"S.N.O.T.","S.N.O.T."},
+                new String[]{"M.O.D.O.K.","M.O.D.O.K."},new String[]{"modok","M.O.D.O.K."})) {
+            var found=search.search(pair[0],"",false).get(2,TimeUnit.SECONDS);
+            assertEquals(1,found.total(),pair[0]);assertEquals(pair[1],found.cards().getFirst().name());
+        }
+    }
+
+    @Test void theAnthologySetFilterKeepsItsOwnPrinting() throws Exception {
+        var search=new CardSearchService(new Catalog(card("Original","DD2","1"),card("Anthology","JVC","1")),offline());
+        assertEquals("Anthology",search.search("1f","jvc",false).get().cards().getFirst().name());
+        assertEquals("Anthology",search.search("JVCA 1","",false).get().cards().getFirst().name());
+        assertEquals("Original",search.search("JVC 1","",false).get().cards().getFirst().name());
+    }
 }

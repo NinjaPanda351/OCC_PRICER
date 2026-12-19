@@ -57,7 +57,14 @@ public class ScryfallCatalogService implements SearchableCardRepository {
 
     private static final ScryfallCatalogService INSTANCE = new ScryfallCatalogService();
 
-    private ScryfallCatalogService() {}
+    private ScryfallCatalogService() {
+        com.cardpricer.util.CardCodeParser.useCatalog(this::contains);
+    }
+
+    private boolean contains(String setCode, String collectorNumber) {
+        var snapshot = index;
+        return snapshot != null && snapshot.codes().containsKey(buildKey(setCode, collectorNumber));
+    }
 
     /** Returns the singleton instance. */
     public static ScryfallCatalogService getInstance() { return INSTANCE; }

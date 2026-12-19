@@ -44,6 +44,12 @@ final class DraftSaveQueue {
         awaitIdle(timeout);
         if(!failures.isEmpty()) throw failures.values().iterator().next();
     }
+    /** Reports only this draft's failure; other failures stay recorded for their own flush and for the full flush. */
+    synchronized void flush(UUID id,Duration timeout) {
+        awaitIdle(timeout);
+        var failure=failures.get(id);
+        if(failure!=null) throw failure;
+    }
     synchronized void discardFailure(UUID id,Duration timeout) {
         awaitIdle(timeout);
         failures.remove(id);

@@ -45,7 +45,7 @@ public class TradeSummaryPanel extends JPanel {
         }
         revalidate(); repaint();
     }
-    public void update(BigDecimal total, int totalQty, String paymentType, BigDecimal creditPayout, BigDecimal checkPayout) {
+    public void update(BigDecimal total, long totalQty, String paymentType, BigDecimal creditPayout, BigDecimal checkPayout) {
         totalPriceLabel.setText(money(total)); creditPayoutLabel.setText(money(creditPayout)); checkPayoutLabel.setText(money(checkPayout));
         cardCount.setText(totalQty + (totalQty == 1 ? " card in this trade" : " cards in this trade"));
         creditRate.setText(effectivePct(creditPayout, total) + " of market" + ("credit".equals(paymentType) ? "  ·  Selected" : ""));

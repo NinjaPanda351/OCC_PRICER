@@ -204,6 +204,7 @@ public final class PriceCheckPanel extends JPanel {
     }
 
     private void showCard(Card card,String finish) {
+        finish=com.cardpricer.service.CardSearchService.printedFinish(card,finish);
         displayedInput=null;
         currentCard=card;
         nameLabel.setText(card.getName());nameLabel.setToolTipText(card.getName());
