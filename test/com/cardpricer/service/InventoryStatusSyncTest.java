@@ -117,6 +117,62 @@ class InventoryStatusSyncTest {
         assertEquals(1,a.inventoryChanges().size());
     }
 
+    private Path document(Path shared,InventoryStatusChange change) {
+        return shared.resolve(InventoryStatusSyncService.DIRECTORY).resolve(change.id()+".json");
+    }
+    private static void rewrite(Path file,String content,java.nio.file.attribute.FileTime modified) throws Exception {
+        Files.writeString(file,content);Files.setLastModifiedTime(file,modified);
+    }
+
+    @Test void verifiedFilesAreNotReadAgainUntilTheirSizeOrTimeChanges() throws Exception {
+        var a=repository("a");Path shared=share();a.setInventoried(record(UUID.randomUUID(),1),true);
+        sync(a,shared);sync(a,shared); // Publish, then verify the published document.
+        var change=a.inventoryChanges().getFirst();Path file=document(shared,change);
+        var modified=Files.getLastModifiedTime(file);String original=Files.readString(file);
+        // Same size and time: the file is not opened, so unreadable content goes unnoticed.
+        rewrite(file,"x".repeat(original.length()),modified);
+        assertEquals(0,sync(a,shared).errors());
+        // A same-size rewrite with a new time is a conflict, and stays one on every pass.
+        String conflicting=original.replaceFirst("\"sequence\": 1","\"sequence\": 2");
+        assertNotEquals(original,conflicting);assertEquals(original.length(),conflicting.length());
+        rewrite(file,conflicting,java.nio.file.attribute.FileTime.from(modified.toInstant().plusSeconds(5)));
+        // One error for reading it, one for being unable to publish over it.
+        assertEquals(2,sync(a,shared).errors());assertEquals(2,sync(a,shared).errors());
+        assertEquals(List.of(change),a.inventoryChanges());assertEquals(conflicting,Files.readString(file));
+    }
+
+    @Test void filesWithErrorsAreReadAgainEvenWhenSizeAndTimeAreUnchanged() throws Exception {
+        var a=repository("a");var b=repository("b");Path shared=share();a.setInventoried(record(UUID.randomUUID(),1),true);
+        sync(a,shared);Path file=document(shared,a.inventoryChanges().getFirst());
+        var modified=Files.getLastModifiedTime(file);String original=Files.readString(file);
+        rewrite(file,"x".repeat(original.length()),modified);
+        assertEquals(1,sync(b,shared).errors());assertEquals(1,sync(b,shared).errors());
+        rewrite(file,original,modified);
+        assertEquals(new InventoryStatusSyncService.Result(1,0,0),sync(b,shared));
+    }
+
+    @Test void anotherDatabaseImportsFilesAlreadyVerifiedByThisProcess() throws Exception {
+        var a=repository("a");Path shared=share();
+        a.setInventoried(record(UUID.randomUUID(),1),true);a.setInventoried(record(UUID.randomUUID(),1),true);
+        sync(a,shared);var b=repository("b");assertEquals(2,sync(b,shared).imported());
+        var c=repository("c");assertEquals(2,sync(c,shared).imported());
+        assertEquals(Set.copyOf(a.inventoryChanges()),Set.copyOf(c.inventoryChanges()));
+        assertEquals(0,sync(c,shared).imported());
+    }
+
+    @Test void aFailedBatchImportSavesNothingAndIsRetried() throws Exception {
+        var a=repository("a");var b=repository("b");Path shared=share();
+        var good=record(UUID.randomUUID(),1);var blocked=record(UUID.randomUUID(),1);
+        a.setInventoried(good,true);a.setInventoried(blocked,true);sync(a,shared);
+        try(var c=b.connect();var s=c.createStatement()) {
+            s.execute("CREATE TRIGGER block BEFORE INSERT ON inventory_changes WHEN new.record_key='"+blocked.historyKey()
+                    +"' BEGIN SELECT RAISE(ABORT,'disk trouble'); END");
+        }
+        assertThrows(java.sql.SQLException.class,()->sync(b,shared));assertTrue(b.inventoryChanges().isEmpty());
+        try(var c=b.connect();var s=c.createStatement()) { s.execute("DROP TRIGGER block"); }
+        assertEquals(2,sync(b,shared).imported());assertTrue(inventoried(b,good));assertTrue(inventoried(b,blocked));
+    }
+
     @Test void simultaneousPublishersDoNotLoseEachOthersUpdates() throws Exception {
         var a=repository("a");var b=repository("b");Path shared=share();
         var first=record(UUID.randomUUID(),1);var second=record(UUID.randomUUID(),1);

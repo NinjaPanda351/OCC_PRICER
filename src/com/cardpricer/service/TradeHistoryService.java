@@ -82,10 +82,14 @@ public class TradeHistoryService {
         public String refreshIndex() throws Exception {
             var deletionResult=new TradeDeletionService(repository,local,shared).sync();
             lastReadCount=0;
-            lastReadCount+=index.scan(local,"receipt",repository.receiptNames(),false,file -> {
-                var loaded=readReceipt(file);
-                if(loaded.record().tradeId==null) repository.importLegacy(file);
-                return loaded;
+            var legacy=new ArrayList<TradeRepository.Attachment>();
+            lastReadCount+=index.scan(local,"receipt",repository.receiptNames(),false,new HistoryIndex.Loader() {
+                @Override public HistoryIndex.Loaded read(Path file) throws Exception {
+                    var loaded=readReceipt(file);
+                    if(loaded.record().tradeId==null) legacy.add(TradeRepository.Attachment.read(file));
+                    return loaded;
+                }
+                @Override public void flush() throws Exception { repository.importLegacy(legacy);legacy.clear(); }
             }).reads();
             String notice=deletionResult.pending()>0 ? "Some deletions are waiting for file cleanup or shared sync." : "";
             if(shared!=null) {

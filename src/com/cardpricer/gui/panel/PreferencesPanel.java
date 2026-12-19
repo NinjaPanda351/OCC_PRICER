@@ -225,6 +225,7 @@ public class PreferencesPanel extends JPanel {
         tabs.addTab("Appearance",   com.cardpricer.gui.ScrollablePage.wrap(createAppearanceTab()));
         tabs.addTab("Network",      com.cardpricer.gui.ScrollablePage.wrap(createNetworkTab()));
         tabs.addTab("Buy Rates",    com.cardpricer.gui.ScrollablePage.wrap(createBuyRatesTab()));
+        tabs.addTab("POS Profile",  com.cardpricer.gui.ScrollablePage.wrap(new PosProfilePanel()));
         tabs.addTab("Card Catalog", com.cardpricer.gui.ScrollablePage.wrap(createCatalogTab()));
         return tabs;
     }

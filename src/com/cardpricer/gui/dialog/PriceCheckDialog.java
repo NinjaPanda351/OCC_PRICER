@@ -3,7 +3,9 @@ package com.cardpricer.gui.dialog;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
 import com.cardpricer.service.BuyRateService;
+import com.cardpricer.service.CardRepository;
 import com.cardpricer.service.ScryfallApiService;
+import com.cardpricer.service.ScryfallCatalogService;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardCodeParser;
 import org.json.JSONObject;
@@ -267,16 +269,7 @@ public class PriceCheckDialog extends JDialog {
             @Override
             protected Card doInBackground() throws Exception {
                 if (parsed != null) {
-                    Card plain = null;
-                    Exception failure = null;
-                    try { plain = apiService.fetchCard(parsed.setCode, parsed.collectorNumber); }
-                    catch (Exception e) { failure = e; }
-                    Card card = com.cardpricer.service.CardSearchService.preferStar(plain, parsed, number -> {
-                        try { return apiService.fetchCard(parsed.setCode, number); }
-                        catch (Exception e) { return null; }
-                    });
-                    if (card == null) throw failure;
-                    return card;
+                    return lookupCode(ScryfallCatalogService.getInstance(), apiService, parsed);
                 } else {
                     String encoded = java.net.URLEncoder.encode(input, "UTF-8");
                     String url = "https://api.scryfall.com/cards/named?fuzzy=" + encoded;
@@ -303,6 +296,11 @@ public class PriceCheckDialog extends JDialog {
             }
         };
         activeWorker.execute();
+    }
+
+    /** Same path as trade entry: local catalog first, API only as fallback. Returns a detached card. */
+    static Card lookupCode(CardRepository catalog, ScryfallApiService api, ParsedCode code) throws Exception {
+        return api.interactiveSearch(catalog).lookup(code).get();
     }
 
     // -----------------------------------------------------------------------

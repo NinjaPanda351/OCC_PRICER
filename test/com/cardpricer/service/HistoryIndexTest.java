@@ -84,6 +84,41 @@ class HistoryIndexTest {
         assertEquals(1,entries.size());assertEquals("Saved",entries.getFirst().record().customerName);
     }
 
+    private static int count(TradeRepository repo,String table) throws Exception {
+        try(var c=repo.connect();var s=c.createStatement();var rows=s.executeQuery("SELECT COUNT(*) FROM "+table)) { return rows.getInt(1); }
+    }
+
+    @Test void legacyReceiptsAreSavedBeforeTheyAreMarkedIndexed() throws Exception {
+        Path local=Files.createDirectory(temp.resolve("trades"));
+        for(int i=1;i<=3;i++) Files.writeString(local.resolve("2026-01-0"+i+"_00-00-00.txt"),receipt("Customer "+i,"Body "+i));
+        var repo=TradeHistoryService.repository(local.toString());var session=new TradeHistoryService.Session(local.toString(),"");
+        try(var c=repo.connect();var s=c.createStatement()) {
+            s.execute("CREATE TRIGGER block BEFORE INSERT ON legacy_records WHEN new.filename LIKE '2026-01-02%' "
+                    +"BEGIN SELECT RAISE(ABORT,'disk trouble'); END");
+        }
+        assertThrows(java.sql.SQLException.class,session::refresh);
+        assertEquals(0,count(repo,"legacy_records"));assertEquals(0,count(repo,"history_entries"));
+        try(var c=repo.connect();var s=c.createStatement()) { s.execute("DROP TRIGGER block"); }
+        assertEquals(3,session.refresh().records().size());assertEquals(3,session.lastReadCount());
+        assertEquals(3,count(repo,"legacy_records"));
+    }
+
+    @Test void aFailedScanStillFlushesTheFilesItReadAndPublishesNothing() throws Exception {
+        Path local=Files.createDirectory(temp.resolve("trades"));
+        Files.writeString(local.resolve("first.txt"),receipt("One","a"));
+        Files.writeString(local.resolve("second.txt"),receipt("Two","b"));
+        var repo=TradeHistoryService.repository(local.toString());var index=new HistoryIndex(repo);
+        var held=new ArrayList<Path>();var flushed=new ArrayList<Path>();
+        assertThrows(IOException.class,()->index.scan(local,"receipt",Set.of(),false,new HistoryIndex.Loader() {
+            @Override public HistoryIndex.Loaded read(Path file) throws Exception {
+                if(!held.isEmpty()) throw new IOException("connection lost");
+                held.add(file);return TradeHistoryService.readReceipt(file);
+            }
+            @Override public void flush() { flushed.addAll(held); }
+        }));
+        assertEquals(1,flushed.size());assertEquals(0,count(repo,"history_entries"));
+    }
+
     @Test void managedListUsesSummariesAndCommitFailureCannotPublishAnotherSummary() throws Exception {
         Path local=temp.resolve("trades");var repo=TradeHistoryService.repository(local.toString());
         var original=TradeRepositoryTest.draft("TST");
