@@ -27,7 +27,8 @@ class ConditionShortcutsTest {
             model.addTradeAtWorkingCondition(item("1"), new BigDecimal("10.00"));
             assertEquals("NM", model.getValueAt(0, 3));
             model.setValueAt("LP", 0, 3);
-            assertEquals("LP", model.getWorkingCondition());
+            assertEquals("NM", model.getWorkingCondition(), "editing a row must not affect new cards");
+            model.setWorkingCondition("LP");
             model.addTradeAtWorkingCondition(item("2"), new BigDecimal("10.00"));
             assertEquals("LP", model.getValueAt(1, 3));
             assertEquals(model.priceAt(0), model.priceAt(1));
@@ -55,7 +56,7 @@ class ConditionShortcutsTest {
             assertEquals("MP", model.getValueAt(0, 3));
             assertEquals("MP", model.getValueAt(1, 3));
             assertEquals("NM", model.getValueAt(2, 3));
-            assertEquals("MP", model.getWorkingCondition());
+            assertEquals("NM", model.getWorkingCondition());
         });
     }
 }

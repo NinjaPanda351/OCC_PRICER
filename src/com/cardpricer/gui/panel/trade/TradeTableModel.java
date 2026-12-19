@@ -37,7 +37,7 @@ public final class TradeTableModel extends DefaultTableModel {
         rows.add(row); dirty.add(row); fireTableRowsInserted(rows.size()-1, rows.size()-1);
     }
     private String workingCondition = "NM";
-    /** Condition applied to new single-card adds; session-only, changed whenever a row's condition is edited. */
+    /** Condition for the next single-card add. Editing existing rows never changes it. */
     public String getWorkingCondition() { return workingCondition; }
     public void setWorkingCondition(String condition) { workingCondition = Condition.valueOf(condition).name(); }
     /** Adds a new single card at the working condition, priced through the normal condition re-pricing path. */
@@ -55,7 +55,7 @@ public final class TradeTableModel extends DefaultTableModel {
             fireTableRowsUpdated(index, index);
         }
     }
-    /** Sets the condition of the given model rows (also becomes the working condition). */
+    /** Sets the condition of the given model rows. */
     public void setConditions(int[] modelRows, String condition) {
         for (int index : modelRows) if (index >= 0 && index < rows.size()) setValueAt(condition, index, 3);
     }
@@ -215,7 +215,6 @@ public final class TradeTableModel extends DefaultTableModel {
             case 0 -> row.selected=Boolean.TRUE.equals(value);
             case 3 -> {
                 row.condition=Condition.valueOf(value.toString());
-                workingCondition=row.condition.name();
                 recomputeValue(row);
             }
             case 4 -> {

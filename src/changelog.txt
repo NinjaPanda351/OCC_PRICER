@@ -1,3 +1,7 @@
+v5.0.25
+- The "New cards" condition now applies to the next card only and then returns to NM. Changing the condition of a card already in the trade no longer changes it.
+- Name search results show etched prices, so etched-only printings no longer read "No price".
+
 v5.0.24
 - Price check shows the saved catalog price at once, then the live Scryfall price, and says which one you are seeing.
 - Cards entered while another is still looking up are no longer dropped. A price or high-value question raised by a typed code ignores keys until you pause, so typing the next code cannot answer it. Save for later and Drafts wait until lookups finish.
