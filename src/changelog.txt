@@ -1,3 +1,6 @@
+v5.0.21
+- The set list no longer shows Alpha/Beta/Unlimited and other unplayable old sets, Un-sets (except Unfinity), The List, sticker sheets, plane and scheme card sets, event sets (World Championship, Collectors' Edition, Pro Tour, Celebration and similar) and most box sets. Planechase and Archenemy sets, and sets with our own codes (PC, JVC, SLZ, SLC, SLU, Q06, Q07, G18...), stay. Card pricing and lookups are unchanged.
+
 v5.0.20
 - When Scryfall rate-limits the app (HTTP 429), the log now names the request that was refused, and the wait follows Scryfall's Retry-After.
 
