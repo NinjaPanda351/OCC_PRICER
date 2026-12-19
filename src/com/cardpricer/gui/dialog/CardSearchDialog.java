@@ -2,9 +2,11 @@ package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.service.CardSearchService;
+import com.cardpricer.service.ConditionPricing;
+import com.cardpricer.service.TcgConditionPrices;
 import com.cardpricer.service.ScryfallApiService;
 import com.cardpricer.service.ScryfallCatalogService;
-import com.cardpricer.util.VintageUtil;
+import com.cardpricer.util.CardConstants;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -32,9 +34,18 @@ public class CardSearchDialog extends JDialog {
 
     private JTextField searchField;
     /** What the results on screen are for; the box itself is emptied after Enter so the next search can be typed. */
-    private String activeQuery = "", activeSet = "";
+    private String activeQuery = "";
+    /** A condition typed after the search, such as " lp", kept to restore a search that found nothing. */
+    private String activeSuffix = "";
+    private static final java.util.regex.Pattern CONDITION_SUFFIX =
+            java.util.regex.Pattern.compile("(?i)(.*\\S)(\\s+(nm|lp|mp|hp|dmg))\\s*");
     private boolean settingSearchText;
-    private JTextField setCodeField;
+    private JComboBox<String> conditionCombo;
+    private JLabel conditionLabel;
+    private Card shownCard;
+    private final ConditionPricing conditions = ConditionPricing.standard(new com.cardpricer.service.PricingService());
+    /** TCGplayer's prices load in the background; redraw the condition price when they arrive. */
+    private final Runnable conditionPricesLoaded = () -> SwingUtilities.invokeLater(this::conditionChanged);
     private JComboBox<CardResultsView.Layout> layoutCombo;
     private JComboBox<String> finishCombo;
     private CardResultsView results;
@@ -63,12 +74,12 @@ public class CardSearchDialog extends JDialog {
 
         initializeUI();
         javax.swing.event.DocumentListener changed = new javax.swing.event.DocumentListener() {
-            public void insertUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) scheduleSearch(); }
-            public void removeUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) scheduleSearch(); }
-            public void changedUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) scheduleSearch(); }
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) searchTyped(); }
+            public void removeUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) searchTyped(); }
+            public void changedUpdate(javax.swing.event.DocumentEvent e) { if (!settingSearchText) searchTyped(); }
         };
         searchField.getDocument().addDocumentListener(changed);
-        setCodeField.getDocument().addDocumentListener(changed);
+        TcgConditionPrices.shared().onLoaded(conditionPricesLoaded);
         getRootPane().registerKeyboardAction(e -> dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
         getRootPane().registerKeyboardAction(e -> changePage(true), KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_DOWN, KeyEvent.CTRL_DOWN_MASK), JComponent.WHEN_IN_FOCUSED_WINDOW);
         getRootPane().registerKeyboardAction(e -> changePage(false), KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_UP, KeyEvent.CTRL_DOWN_MASK), JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -113,7 +124,7 @@ public class CardSearchDialog extends JDialog {
         gbc.anchor = GridBagConstraints.WEST;
 
         gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 5; gbc.fill = GridBagConstraints.HORIZONTAL;
-        JLabel hint = new JLabel("Type a card name, a set and collector code, or a set with part of a name, such as \"3ed light bo\".");
+        JLabel hint = new JLabel("Type a name, set and number, or set and part of a name (\"3ed light bo\"). End with lp, mp, hp or dmg for that condition.");
         hint.setForeground(UIManager.getColor("Label.disabledForeground"));
         inputPanel.add(hint, gbc);
 
@@ -125,22 +136,13 @@ public class CardSearchDialog extends JDialog {
         inputPanel.add(searchField, gbc);
 
         gbc.gridx = 1; gbc.weightx = 0; gbc.fill = GridBagConstraints.NONE;
-        inputPanel.add(new JLabel("Set (optional):"), gbc);
+        inputPanel.add(new JLabel("Condition:"), gbc);
 
         gbc.gridx = 2;
-        setCodeField = new JTextField(12);
-        setCodeField.setToolTipText("Enter set code or name — e.g. \"lea\", \"alpha\", \"arabian\"");
-        setCodeField.addActionListener(e -> performSearch(false));
-        setCodeField.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override public void focusLost(java.awt.event.FocusEvent e) {
-                String text = setCodeField.getText().trim();
-                if (!text.isEmpty()) {
-                    String resolved = VintageUtil.resolveSetAlias(text);
-                    if (!resolved.equalsIgnoreCase(text)) setCodeField.setText(resolved.toUpperCase());
-                }
-            }
-        });
-        inputPanel.add(setCodeField, gbc);
+        conditionCombo = new JComboBox<>(CardConstants.CONDITIONS);
+        conditionCombo.setToolTipText("Shows prices in this condition. It does not change what is added.");
+        conditionCombo.addActionListener(e -> conditionChanged());
+        inputPanel.add(conditionCombo, gbc);
 
         gbc.gridx = 3;
         inputPanel.add(new JLabel("View:"), gbc);
@@ -219,6 +221,9 @@ public class CardSearchDialog extends JDialog {
         finishCombo.addActionListener(e -> preview.syncFinish());
         preview.syncFinish();
         panel.add(finishPanel, BorderLayout.WEST);
+        conditionLabel = new JLabel(" ", SwingConstants.CENTER);
+        conditionLabel.setFont(conditionLabel.getFont().deriveFont(Font.BOLD, 15f));
+        panel.add(conditionLabel, BorderLayout.CENTER);
 
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         selectButton = new JButton("Select Card");
@@ -242,7 +247,27 @@ public class CardSearchDialog extends JDialog {
 
     public void setInitialSearch(String text) {
         searchField.setText(text == null ? "" : text);
-        if (!searchField.getText().isBlank()) scheduleSearch();
+        if (!searchField.getText().isBlank()) searchTyped();
+    }
+
+    /** New text means a new card: NM unless a condition is typed after it. */
+    private void searchTyped() {
+        conditionCombo.setSelectedItem(splitCondition(searchField.getText())[1]);
+        scheduleSearch();
+    }
+
+    /** Splits "tdm ugin mp" into the search {@code "tdm ugin"} and the condition {@code "MP"}; NM when none is typed. */
+    static String[] splitCondition(String typed) {
+        var match = CONDITION_SUFFIX.matcher(typed);
+        return match.matches()
+                ? new String[]{match.group(1).trim(), match.group(3).toUpperCase(java.util.Locale.ROOT)}
+                : new String[]{typed.trim(), "NM"};
+    }
+
+    private void conditionChanged() {
+        results.setCondition((String) conditionCombo.getSelectedItem());
+        preview.refresh();
+        showConditionPrice();
     }
 
     private void scheduleSearch() {
@@ -255,19 +280,21 @@ public class CardSearchDialog extends JDialog {
             searchTimer.setRepeats(false);
         }
         searchTimer.stop();
-        if (searchField.getText().trim().length() < 2) {
+        String query = splitCondition(searchField.getText())[0];
+        if (query.length() < 2) {
             results.setCards(java.util.List.of());
             pageCount = pageTotal = 0; updatePager();
             statusLabel.setText("Enter at least 2 characters to search...");
             return;
         }
         statusLabel.setText("Searching...");
-        searchTimer.setInitialDelay(CardSearchService.advanced(searchField.getText()) ? 400 : CardSearchService.TYPING_DELAY_MS);
+        searchTimer.setInitialDelay(CardSearchService.advanced(query) ? 400 : CardSearchService.TYPING_DELAY_MS);
         searchTimer.restart();
     }
 
     @Override public void dispose() {
         presenter.close();
+        TcgConditionPrices.shared().removeListener(conditionPricesLoaded);
         if (searchTimer != null) searchTimer.stop();
         super.dispose();
     }
@@ -275,8 +302,10 @@ public class CardSearchDialog extends JDialog {
     private void performSearch(boolean online) {
         if (searchTimer != null) searchTimer.stop();
         String typed = searchField.getText().trim();
-        if (!typed.isEmpty() || activeQuery.isEmpty()) activeQuery = typed;
-        activeSet = setCodeField.getText();
+        if (!typed.isEmpty() || activeQuery.isEmpty()) {
+            activeQuery = splitCondition(typed)[0];
+            activeSuffix = typed.substring(activeQuery.length());
+        }
         earlierPages.clear();
         pageOffset = 0;
         loadPage(online);
@@ -284,7 +313,7 @@ public class CardSearchDialog extends JDialog {
 
     /** Enter: search now, keep the results on screen, and empty the box for the next card. */
     private void searchAndClear() {
-        if (searchField.getText().trim().length() < 2) return;
+        if (splitCondition(searchField.getText())[0].length() < 2) return;
         performSearch(false);
         setSearchText("");
     }
@@ -314,9 +343,9 @@ public class CardSearchDialog extends JDialog {
         previousButton.setEnabled(false); nextButton.setEnabled(false);
         statusLabel.setText(online || CardSearchService.advanced(query) ? "Searching Scryfall..." : "Searching cards...");
         final int offset = pageOffset;
-        presenter.search(query, activeSet, online, offset, PAGE_SIZE, result -> {
+        presenter.search(query, "", online, offset, PAGE_SIZE, result -> {
             if (!isDisplayable()) return;
-            var cards = result.cards().stream().map(card -> card.toCard()).toList();
+            var cards = result.cards().stream().map(card -> com.cardpricer.service.CardKingdomPrices.shared().fill(card.toCard())).toList();
             lastOnline = result.online();
             pageCount = cards.size(); pageTotal = result.total();
             results.setCards(cards);
@@ -331,7 +360,7 @@ public class CardSearchDialog extends JDialog {
             });
             if (cards.isEmpty()) {
                 preview.show(null);
-                if (searchField.getText().isEmpty()) setSearchText(query); // nothing found: keep the text to correct
+                if (searchField.getText().isEmpty()) setSearchText(query + activeSuffix); // nothing found: keep the text to correct
             }
         }, failure -> {
             if (!isDisplayable()) return;
@@ -346,6 +375,31 @@ public class CardSearchDialog extends JDialog {
         previousButton.setEnabled(!earlierPages.isEmpty());
         nextButton.setEnabled(pageCount > 0 && pageOffset + pageCount < pageTotal);
         pageLabel.setText(pageTotal == 0 ? " " : "Page " + (earlierPages.size() + 1) + (pageOffset + pageCount < pageTotal ? "" : " (last)"));
+    }
+
+    private void showConditionPrice() {
+        if (conditionLabel == null) return; // still building the screen
+        String finish = (String) finishCombo.getSelectedItem();
+        String code = "Foil".equals(finish) ? "F" : "Etched".equals(finish) ? "E" : "Surge Foil".equals(finish) ? "S" : "";
+        String condition = (String) conditionCombo.getSelectedItem();
+        conditionLabel.setText(shownCard == null ? " " : conditionPrice(shownCard, code, condition, conditions));
+        conditionLabel.setToolTipText(shownCard == null ? null : conditionLabel.getText());
+    }
+
+    /** One line saying what the card is worth in a condition, priced as a trade line would be. */
+    static String conditionPrice(Card card, String finish, String condition, ConditionPricing conditions) {
+        finish = CardSearchService.printedFinish(card, finish);
+        String label = condition + " " + switch (finish) { case "F" -> "foil"; case "E" -> "etched"; case "S" -> "surge foil"; default -> "normal"; };
+        if (!CardSearchService.hasPrice(card, finish) || com.cardpricer.util.SecretLair.needsLookUp(card, finish))
+            return label + ": no price listed";
+        var market = switch (finish) {
+            case "E" -> card.getEtchedPriceAsBigDecimal();
+            case "F", "S" -> card.getFoilPriceAsBigDecimal();
+            default -> card.getPriceAsBigDecimal();
+        };
+        var quote = conditions.quote(card, finish, condition, market);
+        return String.format(java.util.Locale.ROOT, "%s: $%.2f", label, quote.value())
+                + (quote.note().isEmpty() ? "" : (quote.flagged() ? "  \u26A0 " : "  \u00B7 ") + quote.note());
     }
 
     private void selectAndClose() {
@@ -399,11 +453,18 @@ public class CardSearchDialog extends JDialog {
         void show(Card next) {
             if (next == card) return;
             card = next;
-            if (next == null) details.setText("");
-            else details.setText("<html><b>" + escape(CardResultsView.name(next)) + "</b><br>" + escape(CardResultsView.detail(next))
-                    + "<br>" + escape(CardResultsView.prices(next)) + "<br><br>" + evidenceHtml() + "</html>");
-            for (int i = 0; i < FINISHES.length; i++) finishButtons[i].setText(label(i));
+            shownCard = next;
+            if (shownCard != null) TcgConditionPrices.shared().prefetch(shownCard);
+            showConditionPrice();
+            refresh();
             image.repaint();
+        }
+
+        /** Redraws the text and buttons, for a new card or condition. */
+        void refresh() {
+            if (card == null) details.setText("");
+            else refreshEvidence();
+            for (int i = 0; i < FINISHES.length; i++) finishButtons[i].setText(label(i));
         }
 
         /** Each button shows what that finish is priced at, so the choice does not need a trip to the dropdown. */
@@ -411,6 +472,11 @@ public class CardSearchDialog extends JDialog {
             if (card == null) return FINISHES[index];
             boolean has = switch (index) { case 0 -> card.hasNormalPrice(); case 2 -> card.hasEtchedPrice(); default -> card.hasFoilPrice(); };
             String price = switch (index) { case 0 -> card.getPrice(); case 2 -> card.getEtchedPrice(); default -> card.getFoilPrice(); };
+            String condition = (String) conditionCombo.getSelectedItem();
+            if (has && !"NM".equals(condition) && !com.cardpricer.util.SecretLair.needsLookUp(card, CODES[index])) {
+                var market = switch (index) { case 0 -> card.getPriceAsBigDecimal(); case 2 -> card.getEtchedPriceAsBigDecimal(); default -> card.getFoilPriceAsBigDecimal(); };
+                price = String.format(java.util.Locale.ROOT, "%.2f", conditions.quote(card, CODES[index], condition, market).value());
+            }
             return FINISHES[index] + (has ? "  $" + price : "  —");
         }
 
@@ -418,6 +484,7 @@ public class CardSearchDialog extends JDialog {
             int index = finishCombo == null ? 0 : Math.max(0, finishCombo.getSelectedIndex());
             if (finishButtons[index] != null) finishButtons[index].setSelected(true);
             refreshEvidence();
+            showConditionPrice();
         }
 
         private static final String[] CODES = {"", "F", "E", "S"};
@@ -430,7 +497,7 @@ public class CardSearchDialog extends JDialog {
         private void refreshEvidence() {
             if (card == null) return;
             details.setText("<html><b>" + escape(CardResultsView.name(card)) + "</b><br>" + escape(CardResultsView.detail(card))
-                    + "<br>" + escape(CardResultsView.prices(card)) + "<br><br>" + evidenceHtml() + "</html>");
+                    + "<br>" + escape(results.priceText(card)) + "<br><br>" + evidenceHtml() + "</html>");
         }
 
         private final class ImageArea extends JComponent {
