@@ -17,6 +17,7 @@ public class Card {
     private String myFoilPrice;
     private String myEtchedPrice;
     private List<String> myFrameEffects;
+    private List<String> promoTypes = List.of();
     private String myArtist;
     private String myImageUrl;
     private boolean reserved;
@@ -52,13 +53,24 @@ public class Card {
         return cardKingdomPrices.contains(kind);
     }
     public void setFinishes(List<String> value) { finishes = List.copyOf(value); }
+    /** Provider promo types such as {@code surgefoil}; empty in catalogs saved before they were kept. */
+    public List<String> getPromoTypes() { return promoTypes; }
+    public void setPromoTypes(List<String> value) { promoTypes = value == null ? List.of() : List.copyOf(value); }
+    /**
+     * True for a surge foil printing, whose foil price is the surge price. The provider's promo type is
+     * authoritative; 40K's star-numbered records are surge foils even in catalogs saved without promo types.
+     */
+    public boolean hasSurgeFoil() {
+        if (promoTypes.contains("surgefoil")) return true;
+        return "40K".equalsIgnoreCase(mySetCode) && myCollectorNumber != null && myCollectorNumber.matches("\\d+★");
+    }
     public PrintingIdentity identity() { return new PrintingIdentity(providerId, mySetCode, myCollectorNumber, language); }
     public Card copy() {
         Card card = new Card(myName, mySetCode, myCollectorNumber);
         card.myRarity = myRarity; card.myPrice = myPrice; card.myFoilPrice = myFoilPrice;
         card.myEtchedPrice = myEtchedPrice; card.myFrameEffects = new ArrayList<>(myFrameEffects);
         card.myArtist = myArtist; card.myImageUrl = myImageUrl; card.reserved = reserved;
-        card.providerId = providerId; card.language = language; card.facesJson = facesJson; card.searchText = searchText; card.tcgplayerId = tcgplayerId; card.tcgplayerEtchedId = tcgplayerEtchedId; card.finishes = finishes; card.cardKingdomPrices = cardKingdomPrices;
+        card.providerId = providerId; card.language = language; card.facesJson = facesJson; card.searchText = searchText; card.tcgplayerId = tcgplayerId; card.tcgplayerEtchedId = tcgplayerEtchedId; card.finishes = finishes; card.promoTypes = promoTypes; card.cardKingdomPrices = cardKingdomPrices;
         card.priceObservedAt=priceObservedAt;
         return card;
     }

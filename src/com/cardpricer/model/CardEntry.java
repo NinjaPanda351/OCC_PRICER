@@ -2,7 +2,7 @@ package com.cardpricer.model;
 
 import com.cardpricer.service.PricingService;
 import com.cardpricer.service.CardCsvEncoder;
-import com.cardpricer.util.CollectorNumberCodes;
+import com.cardpricer.service.StockCodePolicy;
 import com.cardpricer.service.CsvExportService.ExportFormat;
 import java.util.Locale;
 
@@ -17,6 +17,7 @@ import java.math.BigDecimal;
  * - "TLA 1F" for foil Aang's Journey
  */
 public class CardEntry {
+    private Finish myFinish;               // null for entries built from a raw code
     private String mySetCollectorCode;  // "TLA 1" or "TLA 1F"
     private String myCardName;           // "Aang's Journey" or "Aang's Journey (Foil)"
     private BigDecimal myPrice;          // Single price for this variant
@@ -29,12 +30,16 @@ public class CardEntry {
      * @param isFoil Whether this entry is for the foil version
      */
     public CardEntry(final Card theCard, final boolean isFoil) {
+        this(theCard, isFoil ? Finish.FOIL : Finish.NORMAL);
+    }
+
+    /** Creates an entry for one finish of a card; foil and surge use the foil price, etched the etched price. */
+    public CardEntry(final Card theCard, final Finish theFinish) {
         // Build set collector code WITHOUT "Foil" suffix in name
         // Just add "f" to code for foils: "MKM 1" or "MKM 1f"
         // PLST cards save in CSV as the base code only (e.g. "MMQ 81" not "PLST MMQ-81")
-        String setCode = theCard.getSetCode();
-        String cn = theCard.getCollectorNumber();
-        this.mySetCollectorCode = CollectorNumberCodes.inventoryCode(setCode, cn, isFoil ? "f" : "");
+        this.myFinish = theFinish;
+        this.mySetCollectorCode = StockCodePolicy.code(theCard, theFinish);
 
         // Build card name with frame effect
         StringBuilder nameBuilder = new StringBuilder(theCard.getName());
@@ -49,8 +54,11 @@ public class CardEntry {
         this.myCardName = nameBuilder.toString();
 
         // Get the appropriate price
-        this.myPrice = isFoil ? theCard.getFoilPriceAsBigDecimal() :
-                theCard.getPriceAsBigDecimal();
+        this.myPrice = switch (theFinish) {
+            case NORMAL -> theCard.getPriceAsBigDecimal();
+            case ETCHED -> theCard.getEtchedPriceAsBigDecimal();
+            case FOIL, SURGE -> theCard.getFoilPriceAsBigDecimal();
+        };
 
         // Store rarity for pricing rules
         this.myRarity = theCard.getRarity();
@@ -116,6 +124,7 @@ public class CardEntry {
      * Determines if this is a foil entry based on the collector code
      */
     public boolean isFoil() {
+        if (myFinish != null) return myFinish != Finish.NORMAL;
         String code = mySetCollectorCode.toUpperCase(Locale.ROOT);
         return code.endsWith("F") || code.matches("40K \\d+S");
     }

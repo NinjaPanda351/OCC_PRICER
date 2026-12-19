@@ -245,7 +245,7 @@ public class TradeReceivingExportService {
                 BigDecimal rowTotal = unitPrice.multiply(BigDecimal.valueOf(qty));
 
                 writer.printf(Locale.ROOT, "%-50s $%-9.2f %-8s %-5d $%-9.2f%n",
-                        nameBuilder + " [" + item.getSetCollectorCode() + "]",
+                        nameBuilder + " [" + StockCodePolicy.of(item).code() + "]",
                         unitPrice,
                         condition,
                         qty,
@@ -307,10 +307,10 @@ public class TradeReceivingExportService {
         for (int i = 0; i < items.size(); i++) {
             TradeItem item = items.get(i);
             if ("MISC".equalsIgnoreCase(item.getCard().getSetCode())) continue;
-            String code = TradeInventoryCode.map(item).code();
+            String code = StockCodePolicy.of(item).code();
             var matching = itemsByCode.computeIfAbsent(code, ignored -> new java.util.ArrayList<>());
             for (var existing : matching) {
-                if (!TradeInventoryCode.canShareCode(existing, item))
+                if (!StockCodePolicy.canShare(existing, item))
                     throw new IllegalArgumentException("POS mapping merges different printings: " + code);
             }
             matching.add(item);

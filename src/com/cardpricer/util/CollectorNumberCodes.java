@@ -1,8 +1,6 @@
 package com.cardpricer.util;
 
-import java.util.Locale;
-
-/** Keyboard aliases at the entry/export boundary; stored printing identities stay exact. */
+/** Keyboard aliases at the entry boundary; stored printing identities stay exact. POS stock codes live in StockCodePolicy. */
 public final class CollectorNumberCodes {
     private CollectorNumberCodes() {}
 
@@ -23,20 +21,5 @@ public final class CollectorNumberCodes {
         if ("war".equalsIgnoreCase(SetList.toScryfallCode(set)) && number.matches("\\d+★"))
             return number.substring(0, number.length() - 1) + "j";
         return number.replace('★', '*');
-    }
-
-    /** Export codes never contain a star; WAR Japanese art and 40K surge keep their own letters. */
-    public static String inventoryCode(String set, String number, String finish) {
-        String code = SetList.fromScryfallCode(set);
-        if ("40K".equals(code) && number.matches("\\d+★")
-                && ("F".equalsIgnoreCase(finish) || "S".equalsIgnoreCase(finish)))
-            return code + " " + number.substring(0, number.length() - 1)
-                    + (finish.equals(finish.toLowerCase(Locale.ROOT)) ? "s" : "S");
-        if ("PLST".equals(code)) {
-            int separator = number.indexOf('-');
-            if (separator > 0)
-                return inventoryCode(number.substring(0, separator), number.substring(separator + 1), finish);
-        }
-        return code + " " + forEntry(set, number).replace("*", "") + finish;
     }
 }
