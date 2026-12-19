@@ -230,7 +230,7 @@ final class CardResultsView extends JComponent implements Scrollable {
             drawCentered(g, name(card), getFont().deriveFont(Font.BOLD), textColor, area.x + area.width / 2, y, width);
             if (layout != Layout.GALLERY) {
                 drawCentered(g, detail(card), getFont(), muted, area.x + area.width / 2, y + plain.getHeight(), width);
-                drawCentered(g, prices(card), getFont(), textColor, area.x + area.width / 2, y + plain.getHeight() * 2, width);
+                drawCentered(g, fittingPrices(card, plain, width), getFont(), textColor, area.x + area.width / 2, y + plain.getHeight() * 2, width);
             }
         }
     }
@@ -283,10 +283,17 @@ final class CardResultsView extends JComponent implements Scrollable {
         return text.toString();
     }
 
+    private static String fittingPrices(Card card, FontMetrics metrics, int width) {
+        String full = prices(card);
+        return metrics.stringWidth(full) <= width ? full
+                : full.replace("  |  ", " ").replace("Foil ", "F ").replace("Etched ", "E ");
+    }
+
     static String prices(Card card) {
         var text = new StringBuilder();
         if (card.hasNormalPrice()) text.append("$").append(card.getPrice());
         if (card.hasFoilPrice()) text.append(text.isEmpty() ? "" : "  |  ").append("Foil $").append(card.getFoilPrice());
+        if (card.hasEtchedPrice()) text.append(text.isEmpty() ? "" : "  |  ").append("Etched $").append(card.getEtchedPrice());
         return text.isEmpty() ? "No price" : text.toString();
     }
 

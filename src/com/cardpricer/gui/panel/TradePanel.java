@@ -89,7 +89,7 @@ public class TradePanel extends JPanel {
         {"Ctrl+L / [Paste List]",   "Paste a list of card codes to import at once"},
         {"F4 / [Vintage]", "Show vintage set code reference"},
         {"F1 / [?]",       "Show this help dialog"},
-        {"Alt+1 ... Alt+5", "Table focused: set selected rows to NM, LP, MP, HP, DMG (also sets the 'New cards' condition)"},
+        {"Alt+1 ... Alt+5", "Table focused: set selected rows to NM, LP, MP, HP, DMG"},
         {"--- Code Formats", ""},
         {"TDM 3",          "Normal finish (set code + number)"},
         {"TDM 3f",         "Foil finish"},
@@ -487,7 +487,7 @@ public class TradePanel extends JPanel {
         addCardButton.addActionListener(e -> fetchPreviewAndAdd());
         inputPanel.add(addCardButton, BorderLayout.EAST);
         workingConditionCombo = new JComboBox<>(CardConstants.CONDITIONS);
-        workingConditionCombo.setToolTipText("Condition for new cards added from the code field. Changing a row's condition updates this; reset to NM here.");
+        workingConditionCombo.setToolTipText("Condition for the next card added from the code field. Goes back to NM after each card.");
         JPanel workingConditionPanel = AppTheme.transparent(new FlowLayout(FlowLayout.LEFT, 4, 0));
         workingConditionPanel.add(AppTheme.mutedLabel("New cards:"));
         workingConditionPanel.add(workingConditionCombo);
@@ -574,10 +574,6 @@ public class TradePanel extends JPanel {
             String chosen = (String) workingConditionCombo.getSelectedItem();
             if (chosen != null && !chosen.equals(tableModel.getWorkingCondition())) tableModel.setWorkingCondition(chosen);
             cardCodeField.requestFocusInWindow();
-        });
-        tableModel.addTableModelListener(e -> {
-            if (!tableModel.getWorkingCondition().equals(workingConditionCombo.getSelectedItem()))
-                workingConditionCombo.setSelectedItem(tableModel.getWorkingCondition());
         });
         receivedCards = tableModel.items(); cardConditions = tableModel.conditions(); rowPayouts = tableModel.payouts();
 
@@ -1020,6 +1016,7 @@ public class TradePanel extends JPanel {
     private Entry takeEntry(String setCode, String finish) {
         if (previewTimer != null) previewTimer.stop();
         var entry = new Entry(cardCodeField.getText(), setCode, finish, tableModel.getWorkingCondition(), draftGeneration);
+        workingConditionCombo.setSelectedItem("NM"); // a chosen condition is for this card only
         cardCodeField.setText("");
         clearPreview();
         cardCodeField.requestFocusInWindow();
@@ -1088,6 +1085,7 @@ public class TradePanel extends JPanel {
     private void restoreInput(Entry entry) {
         if (cardCodeField.getText().isBlank()) {
             cardCodeField.setText(entry.input());
+            workingConditionCombo.setSelectedItem(entry.condition());
             cardPreviewLabel.setText("Not added: " + entry.input());
         }
     }
@@ -1885,6 +1883,7 @@ public class TradePanel extends JPanel {
         saveExportBtn.setText("Save & export");
         resizeEntryArea();
         tableModel.setRowCount(0);
+        workingConditionCombo.setSelectedItem("NM");
         clearUndoState();
         traderNameField.setText("");
         customerNameField.setText("");
