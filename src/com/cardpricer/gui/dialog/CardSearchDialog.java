@@ -37,8 +37,6 @@ public class CardSearchDialog extends JDialog {
     private String activeQuery = "";
     /** A condition typed after the search, such as " lp", kept to restore a search that found nothing. */
     private String activeSuffix = "";
-    private static final java.util.regex.Pattern CONDITION_SUFFIX =
-            java.util.regex.Pattern.compile("(?i)(.*\\S)(\\s+(nm|lp|mp|hp|dmg))\\s*");
     private boolean settingSearchText;
     private JComboBox<String> conditionCombo;
     private JLabel conditionLabel;
@@ -140,7 +138,7 @@ public class CardSearchDialog extends JDialog {
 
         gbc.gridx = 2;
         conditionCombo = new JComboBox<>(CardConstants.CONDITIONS);
-        conditionCombo.setToolTipText("Shows prices in this condition. It does not change what is added.");
+        conditionCombo.setToolTipText("Shows prices in this condition. On the trade screen the selected card is added in it.");
         conditionCombo.addActionListener(e -> conditionChanged());
         inputPanel.add(conditionCombo, gbc);
 
@@ -258,10 +256,9 @@ public class CardSearchDialog extends JDialog {
 
     /** Splits "tdm ugin mp" into the search {@code "tdm ugin"} and the condition {@code "MP"}; NM when none is typed. */
     static String[] splitCondition(String typed) {
-        var match = CONDITION_SUFFIX.matcher(typed);
-        return match.matches()
-                ? new String[]{match.group(1).trim(), match.group(3).toUpperCase(java.util.Locale.ROOT)}
-                : new String[]{typed.trim(), "NM"};
+        var split = com.cardpricer.util.CardCodeParser.splitCondition(typed);
+        if (split[1].isEmpty()) split[1] = "NM";
+        return split;
     }
 
     private void conditionChanged() {
@@ -416,6 +413,9 @@ public class CardSearchDialog extends JDialog {
 
     /** The finish chosen: {@code ""} (Normal), {@code "F"}, {@code "E"} or {@code "S"}; {@code null} if no card was selected. */
     public String getSelectedFinish() { return selectedFinish; }
+
+    /** The condition the prices are shown in, typed or picked; NM unless changed. */
+    public String getSelectedCondition() { return (String) conditionCombo.getSelectedItem(); }
 
     /** Large image, details and finish buttons for the hovered or selected card. */
     private final class PreviewPanel extends JPanel {

@@ -12,6 +12,18 @@ public final class CardCodeParser {
     /** Numbers such as "ab319" or "2024-5"; accepted only when the catalog has that printing. */
     private static final Pattern LITERAL = Pattern.compile(
             "(?i)^([a-z0-9]{2,8}) (?:(?<=plst )([a-z0-9]{2,8}) )?([a-z0-9★†φΦ.*-]+)(?: ([fes]))?$");
+    private static final Pattern CONDITION_SUFFIX = Pattern.compile("(?i)(.*\\S)\\s+(nm|lp|mp|hp|dmg)\\s*");
+
+    /**
+     * Splits "tdm 1 lp" into {@code "tdm 1"} and {@code "LP"}. The condition is {@code ""} when none is typed.
+     */
+    public static String[] splitCondition(String typed) {
+        var match = CONDITION_SUFFIX.matcher(typed);
+        return match.matches()
+                ? new String[]{match.group(1).trim(), match.group(2).toUpperCase(Locale.ROOT)}
+                : new String[]{typed.trim(), ""};
+    }
+
     /** Far longer than any real code; the patterns backtrack quadratically on long digit runs. */
     private static final int MAX_LENGTH = 64;
     private static volatile BiPredicate<String,String> catalog = (set,number) -> false;

@@ -20,7 +20,9 @@ import java.util.function.Function;
 
 /** Standalone lookup using the same printing lookup and pricing rules as trade entry. */
 public final class PriceCheckPanel extends JPanel {
-    record Selection(Card card, String finish) {}
+    record Selection(Card card, String finish, String condition) {
+        Selection(Card card, String finish) { this(card,finish,"NM"); }
+    }
     private static final String[] FINISH_CODES={"","F","E","S"};
     private final JTextField inputField=new JTextField();
     private final JLabel nameLabel=new JLabel("Find a card to see its prices");
@@ -56,7 +58,7 @@ public final class PriceCheckPanel extends JPanel {
             CardSearchDialog dialog=new CardSearchDialog(SwingUtilities.getWindowAncestor(this),api);
             dialog.setInitialSearch(text);
             dialog.setVisible(true);
-            return new Selection(dialog.getSelectedCard(),dialog.getSelectedFinish());
+            return new Selection(dialog.getSelectedCard(),dialog.getSelectedFinish(),dialog.getSelectedCondition());
         } : nameSearch;
         setBackground(AppTheme.surface());
         setBorder(AppTheme.cardBorder(18));
@@ -140,7 +142,7 @@ public final class PriceCheckPanel extends JPanel {
         debounce.stop();
         if (!submittedLookup) lookup.cancel();
         String text=inputField.getText().trim();
-        if (CardCodeParser.parse(text)!=null) { statusLabel.setText("Looking up card...");debounce.restart(); }
+        if (typedCode(text)!=null) { statusLabel.setText("Looking up card...");debounce.restart(); }
         else statusLabel.setText(text.isEmpty() ? "Enter a code, or press F2 to search by name." : "Press Enter or F2 to search by name.");
     }
 
@@ -150,19 +152,29 @@ public final class PriceCheckPanel extends JPanel {
         if (clearLine && currentCard!=null && inputField.getText().equals(displayedInput)) {
             cancelLookup();setInput("");inputField.requestFocusInWindow();return;
         }
-        if (CardCodeParser.parse(inputField.getText().trim())==null) openNameSearch(clearLine);else lookupCode(clearLine);
+        if (typedCode(inputField.getText())==null) openNameSearch(clearLine);else lookupCode(clearLine);
+    }
+
+    private static ParsedCode typedCode(String text) {
+        return CardCodeParser.parse(CardCodeParser.splitCondition(text)[0]);
     }
 
     private void lookupCode() { lookupCode(false); }
 
     private void lookupCode(boolean clearLine) {
         String typed=inputField.getText();
-        ParsedCode code=CardCodeParser.parse(typed.trim());
+        ParsedCode code=typedCode(typed);
         if (code==null) return;
+        String condition=CardCodeParser.splitCondition(typed)[1];
         cancelLookup();submittedLookup=clearLine;statusLabel.setText("Looking up card...");
         lookup.lookup(code,card -> {
             submittedLookup=false;
-            if (clearLine) showCard(card,code.finish);else displayCard(card,code.finish);
+            if (clearLine) showCard(card,code.finish);
+            else {
+                displayCard(card,code.finish);
+                if (!condition.isEmpty()) { setInput(inputField.getText()+" "+condition.toLowerCase(java.util.Locale.ROOT));displayedInput=inputField.getText(); }
+            }
+            if (!condition.isEmpty()) conditionCombo.setSelectedItem(condition);
         },failure -> {
             submittedLookup=false;
             if (clearLine && inputField.getText().isEmpty()) setInput(typed); // keep a mistyped code to correct
@@ -181,9 +193,10 @@ public final class PriceCheckPanel extends JPanel {
     private void openNameSearch(boolean clearLine) {
         cancelLookup();
         String text=inputField.getText().trim();
-        Selection selected=nameSearch.apply(CardCodeParser.parse(text)==null ? text : "");
+        Selection selected=nameSearch.apply(typedCode(text)==null ? text : "");
         if (selected!=null && selected.card()!=null) {
             displayCard(selected.card(),selected.finish()==null ? "" : selected.finish());
+            conditionCombo.setSelectedItem(selected.condition());
             if (clearLine) setInput("");
         }
         else if (currentCard==null) statusLabel.setText("Select a card or enter a code to check its price.");

@@ -1,3 +1,7 @@
+v5.0.27
+- A card selected from name search on the trade screen is added in the condition the search showed.
+- A condition can be typed after a code on the trade screen and dashboard price check, such as "tdm 1 lp". On the trade screen, "tdm ugin mp" opens name search with MP selected.
+
 v5.0.26
 - Name search (F2) has a Condition box in place of the set field. Results, preview and the bottom bar show prices in that condition. Type a set in the search box instead, such as "3ed light bo".
 - End a name search with nm, lp, mp, hp or dmg to pick the condition, such as "tdm 1 lp". A new search starts at NM. Choosing a condition here does not change what is added to the trade.

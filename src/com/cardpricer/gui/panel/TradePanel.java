@@ -123,6 +123,9 @@ public class TradePanel extends JPanel {
     private com.cardpricer.gui.panel.trade.TradeEntryPresenter entryPresenter;
     private boolean batchingCards;
     private JComboBox<String> workingConditionCombo;
+    /** The code whose condition "New cards" is showing, from a name search or typed after it; another code goes back to NM. */
+    private String conditionCode;
+    private boolean conditionTyped;
     private javax.swing.Timer syncTimer;
     private final JLabel syncStatusLabel = new JLabel("Trades saved locally; shared sync starts in the background.");
     private List<TradeItem> receivedCards;
@@ -491,6 +494,11 @@ public class TradePanel extends JPanel {
         JPanel workingConditionPanel = AppTheme.transparent(new FlowLayout(FlowLayout.LEFT, 4, 0));
         workingConditionPanel.add(AppTheme.mutedLabel("New cards:"));
         workingConditionPanel.add(workingConditionCombo);
+        cardCodeField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { SwingUtilities.invokeLater(TradePanel.this::followTypedCondition); }
+            public void removeUpdate(javax.swing.event.DocumentEvent e) { SwingUtilities.invokeLater(TradePanel.this::followTypedCondition); }
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {}
+        });
         inputPanel.add(workingConditionPanel, BorderLayout.WEST);
 
         cardCodeField.addKeyListener(new KeyAdapter() {
@@ -517,10 +525,11 @@ public class TradePanel extends JPanel {
                     enterPressed = false;
                     // Format first, then search and add
                     String input = cardCodeField.getText();
-                    ParsedCode parsed = CardCodeParser.parse(input);
+                    String[] split = CardCodeParser.splitCondition(input);
+                    ParsedCode parsed = CardCodeParser.parse(split[0]);
                     if (parsed != null) {
                         String formatted = CardCodeParser.format(parsed);
-                        cardCodeField.setText(formatted);
+                        cardCodeField.setText(split[1].isEmpty() ? formatted : formatted + " " + split[1].toLowerCase(java.util.Locale.ROOT));
                     }
 
                     // A preview of exactly this code and finish can be added without another lookup
@@ -994,12 +1003,17 @@ public class TradePanel extends JPanel {
         previewTimer.start();
     }
 
+    /** The code in the field without any condition typed after it. */
+    private ParsedCode typedCode() {
+        return CardCodeParser.parse(CardCodeParser.splitCondition(cardCodeField.getText())[0]);
+    }
+
     private void fetchPreview() {
-        ParsedCode parsed=CardCodeParser.parse(cardCodeField.getText());
+        ParsedCode parsed=typedCode();
         if (parsed==null) {entryPresenter.cancel();clearPreview();return;}
         String request=CardCodeParser.format(parsed);
         entryPresenter.lookup(parsed,card -> {
-            ParsedCode current=CardCodeParser.parse(cardCodeField.getText());
+            ParsedCode current=typedCode();
             if (current==null || !CardCodeParser.format(current).equals(request))return;
             lastPreviewCode=request;previewOriginalSetCode=parsed.setCode;displayPreview(card,com.cardpricer.service.CardSearchService.printedFinish(card,parsed.finish));
         },failure -> clearPreview());
@@ -1012,11 +1026,32 @@ public class TradePanel extends JPanel {
         }
     }
 
+    private void followTypedCondition() {
+        String[] split = CardCodeParser.splitCondition(cardCodeField.getText());
+        if (!split[1].isEmpty()) {
+            workingConditionCombo.setSelectedItem(split[1]);
+            conditionCode = split[0];
+            conditionTyped = true;
+        } else if (conditionCode != null && (conditionTyped || !sameCode(conditionCode, split[0]))) {
+            conditionCode = null;
+            workingConditionCombo.setSelectedItem("NM");
+        }
+    }
+
+    private static boolean sameCode(String first, String second) {
+        var a = CardCodeParser.parse(first);
+        var b = CardCodeParser.parse(second);
+        return a == null || b == null ? first.equalsIgnoreCase(second) : CardCodeParser.format(a).equals(CardCodeParser.format(b));
+    }
+
     /** Takes the code out of the field so the next one can be typed while this one is looked up. */
     private Entry takeEntry(String setCode, String finish) {
         if (previewTimer != null) previewTimer.stop();
-        var entry = new Entry(cardCodeField.getText(), setCode, finish, tableModel.getWorkingCondition(), draftGeneration);
+        String typedCondition = CardCodeParser.splitCondition(cardCodeField.getText())[1];
+        var entry = new Entry(cardCodeField.getText(), setCode, finish,
+                typedCondition.isEmpty() ? tableModel.getWorkingCondition() : typedCondition, draftGeneration);
         workingConditionCombo.setSelectedItem("NM"); // a chosen condition is for this card only
+        conditionCode = null;
         cardCodeField.setText("");
         clearPreview();
         cardCodeField.requestFocusInWindow();
@@ -1060,7 +1095,10 @@ public class TradePanel extends JPanel {
         String input=cardCodeField.getText();
         if (input==null || input.isBlank())return;
         if (input.trim().matches("(?i)(?:misc|mtg\\s+misc)")) {promptForMiscCard();return;}
-        ParsedCode parsed=CardCodeParser.parse(input);
+        String[] split=CardCodeParser.splitCondition(input);
+        ParsedCode parsed=CardCodeParser.parse(split[0]);
+        // "tdm ugin mp" is a name search with a condition, not a code.
+        if (parsed==null && !split[1].isEmpty()) {openSearchDialog(input);return;}
         if (parsed==null) {JOptionPane.showMessageDialog(getParentWindow(),"Use SET NUMBER, with optional F/E/S finish.");return;}
         Entry entry=takeEntry(parsed.setCode,parsed.finish);
         cardPreviewLabel.setText("Loading "+entry.input()+"...");
@@ -1883,6 +1921,7 @@ public class TradePanel extends JPanel {
         saveExportBtn.setText("Save & export");
         resizeEntryArea();
         tableModel.setRowCount(0);
+        conditionCode = null;
         workingConditionCombo.setSelectedItem("NM");
         clearUndoState();
         traderNameField.setText("");
@@ -2042,16 +2081,20 @@ public class TradePanel extends JPanel {
         return total;
     }
 
-    private void openSearchDialog() {
+    private void openSearchDialog() { openSearchDialog(""); }
+
+    private void openSearchDialog(String initialSearch) {
         CardSearchDialog dialog = new CardSearchDialog(
                 SwingUtilities.getWindowAncestor(this),
                 apiService
         );
+        if (!initialSearch.isEmpty()) dialog.setInitialSearch(initialSearch);
         dialog.setVisible(true);
+        takeSearchResult(dialog.getSelectedCard(), dialog.getSelectedFinish(), dialog.getSelectedCondition());
+    }
 
-        Card selectedCard = dialog.getSelectedCard();
-        String selectedFinish = dialog.getSelectedFinish();
-
+    /** Puts a searched card in the code field, ready for Enter, with the condition the search showed. */
+    void takeSearchResult(Card selectedCard, String selectedFinish, String condition) {
         if (selectedCard != null) {
             previewCard = selectedCard;
             previewFinish = selectedFinish;
@@ -2062,6 +2105,9 @@ public class TradePanel extends JPanel {
                 code += selectedFinish;
             }
             cardCodeField.setText(code);
+            workingConditionCombo.setSelectedItem(condition);
+            conditionCode = code;
+            conditionTyped = false;
 
             cardCodeField.requestFocusInWindow();
         }
