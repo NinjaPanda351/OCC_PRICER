@@ -14,7 +14,11 @@ final class HistoryIndex {
     record Entry(String source, String stamp, TradeRecord record) {}
     record Loaded(TradeRecord record, String body) {}
     record Scan(int reads, boolean available) {}
-    interface Loader { Loaded read(Path file) throws Exception; }
+    interface Loader {
+        Loaded read(Path file) throws Exception;
+        /** Durably saves whatever {@link #read} is holding. Runs before the index is published, even if the scan fails. */
+        default void flush() throws Exception {}
+    }
     private final TradeRepository repository;
     HistoryIndex(TradeRepository repository) { this.repository=repository; }
 
@@ -101,28 +105,30 @@ final class HistoryIndex {
         }
         var changed=new LinkedHashMap<String,Loaded>();var stamps=new HashMap<String,String>();
         var present=new HashSet<String>();
-        if (!Files.isDirectory(directory)) {
-            if (keepOffline) return new Scan(0,false);
-            if (!Files.notExists(directory)) throw new java.io.IOException("History folder unavailable: "+directory);
-        } else try(var files=Files.newDirectoryStream(directory)) {
-            for(Path file:files) {
-                String name=file.getFileName().toString();
-                if (!name.endsWith(kind.equals("revision") ? ".json" : ".txt") || ignored.contains(name)) continue;
-                if(deleted.containsFile(name) || (kind.equals("revision") && deleted.keys().contains("trade:"+name.substring(0,name.length()-5)))) continue;
-                var attributes=Files.readAttributes(file,BasicFileAttributes.class);
-                if (!attributes.isRegularFile()) continue;
-                String source="file:"+file.toAbsolutePath().normalize();present.add(source);
-                String stamp=attributes.lastModifiedTime()+":"+attributes.size();
-                if (kind.equals("receipt")) {
-                    Path companion=file.resolveSibling(name.substring(0,name.length()-4)+".json");
-                    try { var a=Files.readAttributes(companion,BasicFileAttributes.class);stamp+=":"+a.lastModifiedTime()+":"+a.size(); }
-                    catch (NoSuchFileException absent) { stamp+=":no-json"; }
+        try {
+            if (!Files.isDirectory(directory)) {
+                if (keepOffline) return new Scan(0,false);
+                if (!Files.notExists(directory)) throw new java.io.IOException("History folder unavailable: "+directory);
+            } else try(var files=Files.newDirectoryStream(directory)) {
+                for(Path file:files) {
+                    String name=file.getFileName().toString();
+                    if (!name.endsWith(kind.equals("revision") ? ".json" : ".txt") || ignored.contains(name)) continue;
+                    if(deleted.containsFile(name) || (kind.equals("revision") && deleted.keys().contains("trade:"+name.substring(0,name.length()-5)))) continue;
+                    var attributes=Files.readAttributes(file,BasicFileAttributes.class);
+                    if (!attributes.isRegularFile()) continue;
+                    String source="file:"+file.toAbsolutePath().normalize();present.add(source);
+                    String stamp=attributes.lastModifiedTime()+":"+attributes.size();
+                    if (kind.equals("receipt")) {
+                        Path companion=file.resolveSibling(name.substring(0,name.length()-4)+".json");
+                        try { var a=Files.readAttributes(companion,BasicFileAttributes.class);stamp+=":"+a.lastModifiedTime()+":"+a.size(); }
+                        catch (NoSuchFileException absent) { stamp+=":no-json"; }
+                    }
+                    var existing=old.get(source);
+                    if (existing!=null && existing.equals(stamp)) continue;
+                    changed.put(source,loader.read(file));stamps.put(source,stamp);
                 }
-                var existing=old.get(source);
-                if (existing!=null && existing.equals(stamp)) continue;
-                changed.put(source,loader.read(file));stamps.put(source,stamp);
             }
-        }
+        } finally { loader.flush(); } // Legacy originals must be saved before their source is marked indexed.
         if(changed.isEmpty() && present.containsAll(old.keySet())) return new Scan(0,true);
         // Publish a complete directory scan atomically; a network failure retains the previous cache.
         try (var c=repository.connect()) {

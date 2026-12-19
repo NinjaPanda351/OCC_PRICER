@@ -1,3 +1,7 @@
+v5.0.23
+- New POS Profile tab in Preferences. The department, category and tax code written to receiving and price-list files, the character that replaces commas in receiving descriptions, the foil, etched and surge letters on stock codes, and whether promo-set printings use their base set's foil code can now be changed without editing the program. A preview shows the codes and rows before you save. The built-in OCC profile is used until you save one.
+- Each save is a new numbered version and earlier versions are kept, so settings can be reviewed or restored. Saving fails if the profile changed since the tab was opened. Trades already approved keep the files they were approved with; new exports use the active profile.
+
 v5.0.22
 - Every export now builds stock codes the same way, so a printing gets the same code in trade, price list, inventory and invoice files. Finish letters are always uppercase (WAR 13F), and promo-set printings in price lists and inventory files use their base set's foil code (PTHS 180 becomes THS 180F), as trades already did. When several printings share one code, a price list keeps one row, preferring the printing that owns the code.
 - Inventory has Surge Price and Surge Qty columns for surge foil printings. Those cards no longer have a separate Foil column entry, and a quantity typed in the wrong column stops the export with a message. Surge printings in other sets than 40K are recognized once the card catalog refreshes.

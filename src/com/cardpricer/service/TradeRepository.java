@@ -206,11 +206,26 @@ public final class TradeRepository {
         if (current!=null) result.add(current);
         return result;
     }
+    record Attachment(String filename, byte[] content) {
+        static Attachment read(Path file) throws IOException {
+            return new Attachment(file.getFileName().toString(),Files.readAllBytes(file));
+        }
+    }
     public void importLegacy(Path file) throws SQLException, IOException {
-        byte[] attachment=Files.readAllBytes(file);
-        try (Connection c=connect(); PreparedStatement s=c.prepareStatement("INSERT OR IGNORE INTO legacy_records VALUES(?,?,?,?)")) {
-            s.setString(1,AtomicFiles.hash(attachment));s.setString(2,file.getFileName().toString());s.setBytes(3,attachment);
-            s.setString(4,Instant.now().toString());s.executeUpdate();
+        importLegacy(List.of(Attachment.read(file)));
+    }
+    /** Saves already-read originals in one transaction. */
+    void importLegacy(List<Attachment> attachments) throws SQLException {
+        if (attachments.isEmpty()) return;
+        try (Connection c=connect()) {
+            c.setAutoCommit(false);
+            try (PreparedStatement s=c.prepareStatement("INSERT OR IGNORE INTO legacy_records VALUES(?,?,?,?)")) {
+                for (Attachment attachment:attachments) {
+                    s.setString(1,AtomicFiles.hash(attachment.content()));s.setString(2,attachment.filename());
+                    s.setBytes(3,attachment.content());s.setString(4,Instant.now().toString());s.executeUpdate();
+                }
+                c.commit();
+            } catch (Exception failure) { c.rollback();throw failure; }
         }
     }
     public List<com.cardpricer.model.TradeRecord> history(Path outputDirectory) throws SQLException {
@@ -350,6 +365,19 @@ public final class TradeRepository {
 
     public boolean importInventoryChange(InventoryStatusChange change) throws SQLException {
         try (Connection c=connect()) { return insertInventoryChange(c,change); }
+    }
+
+    /** Imports a batch in one transaction and returns how many changes were new. */
+    int importInventoryChanges(List<InventoryStatusChange> changes) throws SQLException {
+        if (changes.isEmpty()) return 0;
+        try (Connection c=connect()) {
+            c.setAutoCommit(false);
+            try {
+                int added=0;
+                for (var change:changes) if (insertInventoryChange(c,change)) added++;
+                c.commit();return added;
+            } catch (Exception failure) { c.rollback();throw failure; }
+        }
     }
 
     private static boolean insertInventoryChange(Connection c,InventoryStatusChange change) throws SQLException {

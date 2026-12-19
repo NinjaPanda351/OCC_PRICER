@@ -22,9 +22,14 @@ public final class CardCsvEncoder {
     }
 
     public static String row(CardEntry entry, CsvExportService.ExportFormat format) {
+        return row(entry, format, PosProfiles.active());
+    }
+
+    public static String row(CardEntry entry, CsvExportService.ExportFormat format, PosProfile profile) {
         return switch (format) {
-            case IMPORT_UTILITY -> CsvRows.row("05", "5.2", entry.getSetCollectorCode(), entry.getCardName(),
-                    entry.getArtist(), rarity(entry.getRarity()), "TAX", CsvRows.money(entry.getRoundedPrice()));
+            case IMPORT_UTILITY -> CsvRows.row(profile.department(), profile.category(), entry.getSetCollectorCode(),
+                    entry.getCardName(), entry.getArtist(), rarity(entry.getRarity()), profile.taxCode(),
+                    CsvRows.money(entry.getRoundedPrice()));
             case ITEM_WIZARD -> CsvRows.row(entry.getSetCollectorCode(), entry.getCardName(), "", "0", "0.0",
                     "0", "0", "0", CsvRows.money(entry.getRoundedPrice()));
             case ITEM_WIZARD_CHANGE_QTY_ZERO -> CsvRows.row(entry.getSetCollectorCode(), entry.getCardName(),
