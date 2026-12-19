@@ -21,7 +21,8 @@ public final class CardSearchService {
     /** Default and maximum page sizes; Scryfall returns at most this many cards per request. */
     public static final int DEFAULT_LIMIT=50,MAX_LIMIT=200,ONLINE_PAGE=175;
     private record Code(String set,String number,long generation) {}
-    private static final Pattern ADVANCED=Pattern.compile("(?:^|\\s|\\()[!-]?[\\w]+\\s*[:<>=]|\\b(?:OR|AND|NOT)\\b|^[!/\"]");
+    // A colon followed by a space is a card name ("Summon: Anima"), not a Scryfall keyword.
+    private static final Pattern ADVANCED=Pattern.compile("(?:^|\\s|\\()[!-]?[\\w]+(?::(?=\\S)|\\s*[<>=])|\\b(?:OR|AND|NOT)\\b|^[!/\"]");
     private final CardRepository catalog;
     private final ScryfallApiService api;
     private final RecentSearches<Query,Result> searches=new RecentSearches<>(64,Duration.ofMinutes(5));
@@ -38,7 +39,8 @@ public final class CardSearchService {
         String query=text.trim(),filter=VintageUtil.resolveSetAlias(set.trim()).toLowerCase(Locale.ROOT);
         if(query.codePointCount(0,query.length())<2) return CompletableFuture.completedFuture(new Result(List.of(),0,false,null));
         if(offset<0 || limit<1 || limit>MAX_LIMIT) throw new IllegalArgumentException("Invalid search page");
-        boolean remote=online || advanced(query);
+        // Some card names start with a quote ('"Ach! Hans, Run!"'), so those are tried locally first.
+        boolean remote=online || advanced(query) && !query.startsWith("\"");
         var key=new Query(query,filter,catalog.generation(),remote,offset,limit);
         return searches.get(key,()-> {
             if(remote) return SearchTasks.online(()->online(query,filter,offset,limit));
@@ -48,6 +50,7 @@ public final class CardSearchService {
     }
 
     private Result local(String query,String set,int offset,int limit) {
+        if(query.startsWith("\"")) return quotedName(query,set,offset,limit);
         var code=code(query,set);
         if(code!=null && (set.isEmpty() || set.equalsIgnoreCase(code.setCode))) {
             var exact=catalog.lookup(code.setCode,code.collectorNumber);
@@ -72,6 +75,17 @@ public final class CardSearchService {
         return new Result(List.of(),0,false,null);
     }
 
+    /** Only names containing the text quotes and all; anything else quoted is a Scryfall expression. */
+    private Result quotedName(String query,String set,int offset,int limit) {
+        if(catalog instanceof SearchableCardRepository names && names.isLoaded()) {
+            var found=names.searchNames(query,set,limit,offset);
+            String typed=query.toLowerCase(Locale.ROOT);
+            if(found.cards().stream().anyMatch(card->card.name().toLowerCase(Locale.ROOT).contains(typed)))
+                return new Result(found.cards(),found.total(),false,null);
+        }
+        return new Result(List.of(),0,false,null);
+    }
+
     /** A collector number with the other things printed beside it on a card. */
     record PrintedLine(String number,String rarity,String set) {}
     private static final Pattern PRINTED_NUMBER=Pattern.compile("(?i)[o0]*(\\d+)([a-z★†]?)");
@@ -81,6 +95,7 @@ public final class CardSearchService {
      * Returns {@code null} unless there is exactly one number and nothing else that looks like a card name.
      */
     static PrintedLine printedLine(String query) {
+        if(query.length()>64) return null; // The number pattern is quadratic on long runs of zeros.
         String number=null,rarity="",set="";
         for(String word:query.toLowerCase(Locale.ROOT).replaceAll("[•·|]"," ").split("[\\s/]+")) {
             if(word.isEmpty() || word.equals("en")) continue;
@@ -158,12 +173,27 @@ public final class CardSearchService {
         var code=new Code(VintageUtil.resolveSetAlias(parsed.setCode).toLowerCase(Locale.ROOT),parsed.collectorNumber,catalog.generation());
         String finish=parsed.finish;
         return SearchTasks.local(()->catalog.lookup(code.set(),code.number())).thenCompose(found -> {
-            if(found.isPresent() && hasPrice(found.get(),finish)) return CompletableFuture.completedFuture(found.get().copy());
-            return lookups.get(code,()->SearchTasks.online(()-> {
+            // A foil-only or etched-only printing typed bare is still that card; the caller sees it has no normal price.
+            // Only a price for that printed finish makes the catalog copy enough; otherwise it is the offline fallback.
+            if(found.isPresent() && hasPrice(found.get(),printedFinish(found.get(),finish))) return CompletableFuture.completedFuture(found.get().copy());
+            var live=lookups.get(code,()->SearchTasks.online(()-> {
                 try { return ProviderPrinting.from(api.fetchCard(code.set(),code.number())); }
                 catch(ScryfallApiException failure) { throw new CompletionException(failure); }
             })).thenApply(ProviderPrinting::toCard);
+            if(found.isPresent() && finish.isEmpty() && lacksNormal(found.get())) return live.exceptionally(failure->found.get().copy());
+            return live;
         });
+    }
+    private static boolean lacksNormal(Card card) {
+        if(card.getFinishes().isEmpty()) return !card.hasNormalPrice() && (card.hasFoilPrice() || card.hasEtchedPrice());
+        return !card.getFinishes().contains("nonfoil");
+    }
+
+    /** A foil-only or etched-only printing typed without a suffix means that finish, never non-foil. */
+    public static String printedFinish(Card card,String typed) {
+        var finishes=card.getFinishes();
+        if(!typed.isEmpty() || finishes.isEmpty() || finishes.contains("nonfoil")) return typed;
+        return finishes.contains("foil") ? "F" : finishes.contains("etched") ? "E" : typed;
     }
     public static boolean hasPrice(Card card,String finish) {
         return switch(finish) { case "E"->card.hasEtchedPrice();case "F","S"->card.hasFoilPrice();default->card.hasNormalPrice(); };
@@ -202,7 +232,11 @@ public final class CardSearchService {
     }
     private static String encode(String text) { return URLEncoder.encode(text,StandardCharsets.UTF_8); }
     private static ParsedCode code(String text,String set) {
-        if(!set.isEmpty() && text.matches("(?i)\\d+[a-z0-9★†.*-]*(?: [fes])?")) return CardCodeParser.parse(set+" "+text);
+        // With a set filter the text may be just the number. The filter holds Scryfall codes, where jvc is JVCA.
+        if(!set.isEmpty() && text.length()<=64 && text.matches("(?i)[a-z★†φ.*-]{0,8}\\d[a-z0-9★†φ.*-]*(?: [fes])?")) {
+            var numbered=CardCodeParser.parse(("jvc".equals(set) ? "jvca" : set)+" "+text);
+            if(numbered!=null) return numbered;
+        }
         return CardCodeParser.parse(text);
     }
 }

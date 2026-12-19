@@ -115,6 +115,14 @@ public class MainSwingApplication {
                     if (JOptionPane.showConfirmDialog(frame,"Inventory is loading or has unsaved quantities. Exit?",
                             "Unsaved inventory",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
                 }
+                if (bulkPricerPanel instanceof ManagedPanel bulk && !bulk.isSafeToUnload()) {
+                    if (JOptionPane.showConfirmDialog(frame,"Set pricer is still fetching. Exit and stop it?",
+                            "Fetch running",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
+                }
+                if (tradePanel instanceof TradePanel tp && tp.hasPendingSubmissions()) {
+                    if (JOptionPane.showConfirmDialog(frame,"Cards you entered are still being looked up and will be lost. Exit?",
+                            "Cards pending",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
+                }
                 try { if (tradePanel instanceof TradePanel tp) tp.flushDraftOnClose(); }
                 catch (RuntimeException failure) { JOptionPane.showMessageDialog(frame,"Draft could not be saved: "+failure.getMessage()); return; }
                 saveWindowPlacement();
@@ -467,12 +475,13 @@ public class MainSwingApplication {
             new SwingWorker<String, String>() {
                 @Override
                 protected String doInBackground() throws Exception {
-                    catalog.loadFromDisk();
-                    publish("Using the saved catalog while refreshing...");
-                    catalog.downloadAndBuild(new ScryfallCatalogService.DownloadProgress() {
+                    loadOrDownload(true, () -> {
+                        catalog.loadFromDisk();
+                        publish("Using the saved catalog while refreshing...");
+                    }, () -> catalog.downloadAndBuild(new ScryfallCatalogService.DownloadProgress() {
                         @Override public boolean isCancelled() { return false; }
                         @Override public void onUpdate(int count, String phase) { publish(phase); }
-                    });
+                    }));
                     return "Catalog updated \u2014 " + String.format("%,d", catalog.getCardCount()) + " cards";
                 }
 
@@ -504,7 +513,11 @@ public class MainSwingApplication {
                 @Override
                 protected String doInBackground() throws Exception {
                     publish("Loading card catalog\u2026");
-                    catalog.loadFromDisk();
+                    loadOrDownload(false, catalog::loadFromDisk,
+                            () -> catalog.downloadAndBuild(new ScryfallCatalogService.DownloadProgress() {
+                                @Override public boolean isCancelled() { return false; }
+                                @Override public void onUpdate(int count, String phase) { publish(phase); }
+                            }));
                     return "Catalog ready \u2014 " + String.format("%,d", catalog.getCardCount()) + " cards";
                 }
 
@@ -533,6 +546,20 @@ public class MainSwingApplication {
                 }
             }.execute();
         }
+    }
+
+    interface CatalogStep { void run() throws Exception; }
+
+    /** Loads the saved catalog; downloads when it is stale, or when it cannot be read. */
+    static void loadOrDownload(boolean stale, CatalogStep load, CatalogStep download) throws Exception {
+        boolean loaded = false;
+        try {
+            load.run();
+            loaded = true;
+        } catch (Exception failure) {
+            System.err.println("Saved catalog could not be loaded; downloading: " + failure.getMessage());
+        }
+        if (stale || !loaded) download.run();
     }
 
     private void showAboutDialog() {
@@ -651,7 +678,7 @@ public class MainSwingApplication {
      * to unload via the {@link ManagedPanel} interface.
      *
      * <ul>
-     *   <li>File Manager — always unloaded when not visible (stateless).</li>
+     *   <li>File Manager — unloaded when not visible, unless a deletion is running.</li>
      *   <li>Bulk Pricer — kept alive while a fetch {@code SwingWorker} is running
      *       ({@link ManagedPanel#isSafeToUnload()} returns {@code false}).</li>
      *   <li>Inventory — kept alive while a set is loaded in the table
@@ -662,8 +689,9 @@ public class MainSwingApplication {
      * @param activeScreenKey the screen key of the panel the user just navigated to
      */
     private void unloadInactivePanels(String activeScreenKey) {
-        // File Manager - always safe to unload (no state to preserve)
-        if (!SCREEN_FILES.equals(activeScreenKey) && fileManagerPanel != null) {
+        // File Manager - no state to preserve, but a running deletion keeps it alive
+        if (!SCREEN_FILES.equals(activeScreenKey) && fileManagerPanel != null
+                && (!(fileManagerPanel instanceof ManagedPanel files) || files.isSafeToUnload())) {
             Component[] components = contentArea.getComponents();
             for (int i = 0; i < components.length; i++) {
                 if (i == 2) { // SCREEN_FILES position
@@ -699,7 +727,7 @@ public class MainSwingApplication {
             if (isSafe) {
                 Component[] components = contentArea.getComponents();
                 for (int i = 0; i < components.length; i++) {
-                    if (i == 4) { // SCREEN_INVENTORY position
+                    if (i == 4) {// SCREEN_INVENTORY position
                         contentArea.remove(components[i]);
                         contentArea.add(new JPanel(), SCREEN_INVENTORY, i);
                         inventoryPanel = null;

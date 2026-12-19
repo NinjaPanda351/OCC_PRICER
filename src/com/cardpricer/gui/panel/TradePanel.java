@@ -494,6 +494,14 @@ public class TradePanel extends JPanel {
         inputPanel.add(workingConditionPanel, BorderLayout.WEST);
 
         cardCodeField.addKeyListener(new KeyAdapter() {
+            /** Ignores the release of an Enter that was pressed in a dialog that has just closed. */
+            private boolean enterPressed;
+
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) enterPressed = true;
+            }
+
             @Override
             public void keyTyped(KeyEvent e) {
                 if (e.getKeyChar() == '+') {
@@ -505,6 +513,8 @@ public class TradePanel extends JPanel {
             @Override
             public void keyReleased(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    if (!enterPressed) return;
+                    enterPressed = false;
                     // Format first, then search and add
                     String input = cardCodeField.getText();
                     ParsedCode parsed = CardCodeParser.parse(input);
@@ -513,19 +523,11 @@ public class TradePanel extends JPanel {
                         cardCodeField.setText(formatted);
                     }
 
-                    // Check if we have a preview and if it matches the current input
-                    if (previewCard != null && parsed != null) {
-                        String currentCode = parsed.setCode + " " + parsed.collectorNumber;
-                        // If preview doesn't match current input, clear it and fetch fresh
-                        if (lastPreviewCode == null || !lastPreviewCode.equals(currentCode)) {
-                            clearPreview();
-                            fetchPreviewAndAdd();
-                        } else {
-                            // Preview matches, add it
-                            addCard();
-                        }
+                    // A preview of exactly this code and finish can be added without another lookup
+                    if (previewCard != null && parsed != null
+                            && CardCodeParser.format(parsed).equals(lastPreviewCode)) {
+                        submitPreview();
                     } else {
-                        // No preview yet, fetch and add
                         fetchPreviewAndAdd();
                     }
                 } else if ((e.getKeyCode() == KeyEvent.VK_F && e.isControlDown()) ||
@@ -671,8 +673,12 @@ public class TradePanel extends JPanel {
                 JTextField editor = (JTextField) super.getTableCellEditorComponent(
                         table, value, isSelected, row, column);
                 editor.selectAll(); // Select all text when editing
+                original = String.valueOf(value);
                 return editor;
             }
+
+            /** A saved line over the limit may be left as it is. */
+            private String original = "";
 
             @Override
             public Object getCellEditorValue() {
@@ -689,6 +695,13 @@ public class TradePanel extends JPanel {
                 String value = (String) super.getCellEditorValue();
                 try {
                     int qty = Integer.parseInt(value.trim());
+                    if (qty > TradeItem.MAX_QUANTITY && !value.trim().equals(original)) {
+                        JOptionPane.showMessageDialog(getParentWindow(),
+                                "Quantity can be at most " + TradeItem.MAX_QUANTITY + " per line",
+                                "Invalid Quantity",
+                                JOptionPane.WARNING_MESSAGE);
+                        return false;
+                    }
                     if (qty <= 0) {
                         JOptionPane.showMessageDialog(getParentWindow(),
                                 "Quantity must be a positive integer",
@@ -937,13 +950,13 @@ public class TradePanel extends JPanel {
         help.addActionListener(e -> ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this), HELP_TITLE, HELP_COLS, HELP_ROWS));
         JButton drafts=AppTheme.secondaryButton("Drafts");
         drafts.addActionListener(e -> {
-            if(!finishCellEdit()) return;
+            if(refuseWhileLookingUp() || !finishCellEdit()) return;
             com.cardpricer.gui.panel.trade.TradeRecoveryPresenter.choose(this,draftId,this::performAutosave,this::resumeDraft);
         });
         JButton park=AppTheme.secondaryButton("Save for later");
         park.addActionListener(e -> {
-            if(!hasUnsavedCards() || !finishCellEdit()) return;
-            com.cardpricer.gui.panel.trade.TradeRecoveryPresenter.park(this,this::performAutosave,()->resetTradeState(false));
+            if(refuseWhileLookingUp() || !hasUnsavedCards() || !finishCellEdit()) return;
+            com.cardpricer.gui.panel.trade.TradeRecoveryPresenter.park(this,draftId,this::performAutosave,()->resetTradeState(false));
         });
         tools.add(search); tools.add(paste); tools.add(undoBtn); tools.add(vintage); tools.add(help); tools.add(drafts); tools.add(park);
         actions.add(tools, BorderLayout.CENTER);
@@ -992,8 +1005,57 @@ public class TradePanel extends JPanel {
         entryPresenter.lookup(parsed,card -> {
             ParsedCode current=CardCodeParser.parse(cardCodeField.getText());
             if (current==null || !CardCodeParser.format(current).equals(request))return;
-            lastPreviewCode=request;previewOriginalSetCode=parsed.setCode;displayPreview(card,parsed.finish);
+            lastPreviewCode=request;previewOriginalSetCode=parsed.setCode;displayPreview(card,com.cardpricer.service.CardSearchService.printedFinish(card,parsed.finish));
         },failure -> clearPreview());
+    }
+
+    /** A card the person has entered and not yet seen in the table. */
+    private record Entry(String input, String setCode, String finish, String condition, long generation) {
+        Entry printedAs(Card card) {
+            return new Entry(input, setCode, com.cardpricer.service.CardSearchService.printedFinish(card, finish), condition, generation);
+        }
+    }
+
+    /** Takes the code out of the field so the next one can be typed while this one is looked up. */
+    private Entry takeEntry(String setCode, String finish) {
+        if (previewTimer != null) previewTimer.stop();
+        var entry = new Entry(cardCodeField.getText(), setCode, finish, tableModel.getWorkingCondition(), draftGeneration);
+        cardCodeField.setText("");
+        clearPreview();
+        cardCodeField.requestFocusInWindow();
+        return entry;
+    }
+
+    private void submitPreview() {
+        Card ready = previewCard;
+        Entry entry = takeEntry(previewOriginalSetCode, previewFinish);
+        boolean[] immediate = {true};
+        entryPresenter.submit(ready, card -> deliver(!immediate[0], () -> {
+            if (!addCard(card, entry.printedAs(card))) restoreInput(entry);
+        }));
+        immediate[0] = false;
+    }
+
+    /** True while handling a result the person was not waiting on; its dialogs ignore keys still being typed. */
+    private boolean guardDialogs;
+
+    private void deliver(boolean arrivedLater, Runnable handling) {
+        boolean previous = guardDialogs;
+        guardDialogs = arrivedLater;
+        try { handling.run(); }
+        finally { guardDialogs = previous; }
+    }
+
+    private <T> T showGuarded(java.util.function.Supplier<T> dialog) {
+        return com.cardpricer.gui.panel.trade.QuietKeyGate.during(guardDialogs, dialog);
+    }
+
+    private void warnInvalidPrice() {
+        showGuarded(() -> {
+            JOptionPane.showMessageDialog(getParentWindow(),
+                    "Price must be greater than $0.00", "Invalid Price", JOptionPane.WARNING_MESSAGE);
+            return null;
+        });
     }
 
     private void fetchPreviewAndAdd() {
@@ -1003,16 +1065,36 @@ public class TradePanel extends JPanel {
         if (input.trim().matches("(?i)(?:misc|mtg\\s+misc)")) {promptForMiscCard();return;}
         ParsedCode parsed=CardCodeParser.parse(input);
         if (parsed==null) {JOptionPane.showMessageDialog(getParentWindow(),"Use SET NUMBER, with optional F/E/S finish.");return;}
-        cardPreviewLabel.setText("Loading...");
-        entryPresenter.lookup(parsed,card -> {
-            previewCard=card;previewFinish=parsed.finish;previewOriginalSetCode=parsed.setCode;
-            if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card,parsed.finish)) {promptForManualPriceOnCard(card,parsed);return;}
-            displayPreview(card,parsed.finish);
-            addCard();
-        },failure -> {
-            if (failure.getMessage()!=null && failure.getMessage().contains("not found"))promptForManualPrice(parsed);
-            else {JOptionPane.showMessageDialog(getParentWindow(),"Card lookup failed: "+failure.getMessage());clearPreview();}
-        });
+        Entry entry=takeEntry(parsed.setCode,parsed.finish);
+        cardPreviewLabel.setText("Loading "+entry.input()+"...");
+        entryPresenter.submit(parsed,card -> deliver(true, () -> {
+            Entry printed=entry.printedAs(card);
+            if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card,printed.finish())) promptForManualPriceOnCard(card,printed);
+            else if (!addCard(card,printed)) restoreInput(entry);
+        }),failure -> deliver(true, () -> {
+            if (failure.getMessage()!=null && failure.getMessage().contains("not found"))promptForManualPrice(parsed,entry);
+            else {
+                showGuarded(() -> { lookupError.accept("Card lookup failed for "+entry.input()+": "+failure.getMessage()); return null; });
+                restoreInput(entry);
+            }
+        }));
+    }
+
+    /** Shows a failed lookup; replaced in tests. */
+    java.util.function.Consumer<String> lookupError =
+            message -> JOptionPane.showMessageDialog(getParentWindow(), message);
+
+    /** Puts an entry that was not added back for correction, unless something newer is being typed. */
+    private void restoreInput(Entry entry) {
+        if (cardCodeField.getText().isBlank()) {
+            cardCodeField.setText(entry.input());
+            cardPreviewLabel.setText("Not added: " + entry.input());
+        }
+    }
+
+    /** Resets the preview line after an entry, leaving alone whatever is being typed now. */
+    private void entryDone() {
+        if (cardCodeField.getText().isBlank()) clearPreview();
     }
 
     /**
@@ -1030,33 +1112,27 @@ public class TradePanel extends JPanel {
         panel.add(new JLabel("<html>" + message.replace("\n", "<br>") + "</html>"), BorderLayout.NORTH);
         panel.add(field, BorderLayout.CENTER);
         Window active = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        int result = JOptionPane.showConfirmDialog(active != null ? active : getParentWindow(), panel,
-                title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        int result = showGuarded(() -> JOptionPane.showConfirmDialog(active != null ? active : getParentWindow(), panel,
+                title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE));
         return result == JOptionPane.OK_OPTION ? field.getValue() : null;
     }
 
-    private void promptForManualPrice(ParsedCode parsed) {
+    private void promptForManualPrice(ParsedCode parsed, Entry entry) {
         BigDecimal price = showPriceInputDialog("Manual Price Entry",
                 String.format(java.util.Locale.ROOT, "Card %s %s not found in Scryfall.\nEnter manual price:",
                         parsed.setCode, parsed.collectorNumber));
 
         if (price == null) {
-            cardCodeField.setText("");
-            clearPreview();
-            cardCodeField.requestFocusInWindow();
+            entryDone();
             return;
         }
 
         if (price.compareTo(BigDecimal.ZERO) <= 0) {
-            JOptionPane.showMessageDialog(getParentWindow(),
-                    "Price must be greater than $0.00",
-                    "Invalid Price",
-                    JOptionPane.WARNING_MESSAGE);
-            cardCodeField.setText("");
-            clearPreview();
-            cardCodeField.requestFocusInWindow();
+            warnInvalidPrice();
+            entryDone();
             return;
         }
+        if (entry.generation() != draftGeneration) return;
 
         String code = parsed.setCode + " " + parsed.collectorNumber;
         if (!parsed.finish.isEmpty()) {
@@ -1083,55 +1159,42 @@ public class TradePanel extends JPanel {
         cardTable.setRowSelectionInterval(viewRow, viewRow);
         cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
 
-        cardCodeField.setText("");
-        clearPreview();
-        cardCodeField.requestFocusInWindow();
+        entryDone();
     }
 
     /**
      * Prompts user for manual price when card exists but has no price
      */
-    private void promptForManualPriceOnCard(Card card, ParsedCode parsed) {
-        boolean isFoil = "F".equals(parsed.finish) || "E".equals(parsed.finish) || "S".equals(parsed.finish);
-        String finishType = "E".equals(parsed.finish) ? "etched"
-                : "S".equals(parsed.finish) ? "surge foil"
+    private void promptForManualPriceOnCard(Card card, Entry entry) {
+        boolean isFoil = "F".equals(entry.finish()) || "E".equals(entry.finish()) || "S".equals(entry.finish());
+        String finishType = "E".equals(entry.finish()) ? "etched"
+                : "S".equals(entry.finish()) ? "surge foil"
                 : isFoil ? "foil" : "normal";
 
         BigDecimal price = showPriceInputDialog("Manual Price Entry",
                 String.format(java.util.Locale.ROOT, "Card '%s' has no %s price listed.\nEnter manual price:",
-                        card.getName(), finishType) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, parsed.finish));
+                        card.getName(), finishType) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, entry.finish()));
 
         if (price == null) {
-            cardCodeField.setText("");
-            clearPreview();
-            cardCodeField.requestFocusInWindow();
+            entryDone();
             return;
         }
 
         if (price.compareTo(BigDecimal.ZERO) <= 0) {
-            JOptionPane.showMessageDialog(getParentWindow(),
-                    "Price must be greater than $0.00",
-                    "Invalid Price",
-                    JOptionPane.WARNING_MESSAGE);
-            cardCodeField.setText("");
-            clearPreview();
-            cardCodeField.requestFocusInWindow();
+            warnInvalidPrice();
+            entryDone();
             return;
         }
 
         // Keep an explicit price for the selected finish.
-        if ("E".equals(parsed.finish)) { card.setEtchedPrice(price.toString()); }
+        if ("E".equals(entry.finish())) { card.setEtchedPrice(price.toString()); }
         else if (isFoil) {
             card.setFoilPrice(price.toString());
         } else {
             card.setPrice(price.toString());
         }
 
-        // Now display and add the card
-        previewCard = card;
-        previewFinish = parsed.finish;
-        displayPreview(card, parsed.finish);
-        addCard();
+        if (!addCard(card, entry)) restoreInput(entry);
     }
 
     /**
@@ -1281,97 +1344,67 @@ public class TradePanel extends JPanel {
     // Card management
     // -------------------------------------------------------------------------
 
-    private void addCard() {
-        if (previewCard == null) {
-            JOptionPane.showMessageDialog(getParentWindow(),
-                    "Please enter a valid card code",
-                    "No Card",
-                    JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-
-        boolean isFoil = "F".equals(previewFinish) || "E".equals(previewFinish) || "S".equals(previewFinish);
+    /** @return {@code false} if a price or confirmation was declined, so nothing was added */
+    private boolean addCard(Card chosen, Entry entry) {
+        String finish = entry.finish() == null ? "" : entry.finish();
+        boolean isFoil = "F".equals(finish) || "E".equals(finish) || "S".equals(finish);
 
         // Check if price is available, if not prompt for manual entry
-        boolean lookUp = com.cardpricer.util.SecretLair.needsLookUp(previewCard, previewFinish);
-        if (("F".equals(previewFinish) || "S".equals(previewFinish)) && (lookUp || !previewCard.hasFoilPrice())) {
-            String finishLabel = "S".equals(previewFinish) ? "surge foil" : "foil";
+        boolean lookUp = com.cardpricer.util.SecretLair.needsLookUp(chosen, finish);
+        if (("F".equals(finish) || "S".equals(finish)) && (lookUp || !chosen.hasFoilPrice())) {
+            String finishLabel = "S".equals(finish) ? "surge foil" : "foil";
             BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                    lookUp ? previewCard.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
+                    lookUp ? chosen.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
                             : String.format(java.util.Locale.ROOT, "Card '%s' has no %s price available.\nEnter manual price:",
-                            previewCard.getName(), finishLabel)
-                            + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(previewCard, previewFinish));
-            if (price == null) return;
+                            chosen.getName(), finishLabel)
+                            + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(chosen, finish));
+            if (price == null) return false;
             if (price.compareTo(BigDecimal.ZERO) <= 0) {
-                JOptionPane.showMessageDialog(getParentWindow(),
-                        "Price must be greater than $0.00", "Invalid Price", JOptionPane.WARNING_MESSAGE);
-                return;
+                warnInvalidPrice();
+                return false;
             }
-            previewCard.setFoilPrice(price.toString());
-        } else if ("E".equals(previewFinish) && (lookUp || !previewCard.hasEtchedPrice())) {
+            chosen.setFoilPrice(price.toString());
+        } else if ("E".equals(finish) && (lookUp || !chosen.hasEtchedPrice())) {
             BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                    lookUp ? previewCard.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
+                    lookUp ? chosen.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
                             : String.format(java.util.Locale.ROOT, "Card '%s' has no etched price available.\nEnter manual price:",
-                            previewCard.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(previewCard, previewFinish));
-            if (price == null) return;
+                            chosen.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(chosen, finish));
+            if (price == null) return false;
             if (price.compareTo(BigDecimal.ZERO) <= 0) {
-                JOptionPane.showMessageDialog(getParentWindow(),
-                        "Price must be greater than $0.00", "Invalid Price", JOptionPane.WARNING_MESSAGE);
-                return;
+                warnInvalidPrice();
+                return false;
             }
-            previewCard.setEtchedPrice(price.toString());
+            chosen.setEtchedPrice(price.toString());
         }
 
-        if (!isFoil && !previewCard.hasNormalPrice()) {
+        if (!isFoil && !chosen.hasNormalPrice()) {
             BigDecimal price = showPriceInputDialog("Manual Price Entry",
                     String.format(java.util.Locale.ROOT, "Card '%s' has no normal price available.\nEnter manual price:",
-                            previewCard.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(previewCard, previewFinish));
-            if (price == null) return;
+                            chosen.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(chosen, finish));
+            if (price == null) return false;
             if (price.compareTo(BigDecimal.ZERO) <= 0) {
-                JOptionPane.showMessageDialog(getParentWindow(),
-                        "Price must be greater than $0.00", "Invalid Price", JOptionPane.WARNING_MESSAGE);
-                return;
+                warnInvalidPrice();
+                return false;
             }
-            previewCard.setPrice(price.toString());
+            chosen.setPrice(price.toString());
         }
 
-        TradeItem item = new TradeItem(previewCard, isFoil, 1, previewFinish);
+        TradeItem item = new TradeItem(chosen, isFoil, 1, finish);
 
         Card card = item.getCard();
-        // For PLST cards, display "PLST ARB 1" in the table; saves use the underlying "ARB 1"
-        String baseCode = "plst".equalsIgnoreCase(previewOriginalSetCode)
-                ? "PLST " + card.getSetCode() + " " + card.getCollectorNumber()
-                : card.getSetCode() + " " + card.getCollectorNumber();
-
-        String code = baseCode;
-        if (isFoil) {
-            if ("E".equals(previewFinish)) {
-                code += "e";
-            } else if ("S".equals(previewFinish)) {
-                code += "s";
-            } else {
-                code += "f";
-            }
-        }
-
-        StringBuilder name = new StringBuilder(card.getName());
-        if (isFoil) {
-            String finishLabel = "E".equals(previewFinish) ? "Etched"
-                    : "S".equals(previewFinish) ? "Surge Foil" : "Foil";
-            name.append(" (").append(finishLabel).append(")");
-        }
 
         BigDecimal roundedPrice = pricingService.applyPricingRules(item.getUnitPrice(), card.getRarity());
 
         // Feature 7: high-value confirmation — pause and verify before adding
         if (roundedPrice.compareTo(VintageUtil.HIGH_VALUE_THRESHOLD) >= 0) {
-            if (!confirmHighValueAdd(card, roundedPrice, previewFinish == null ? "" : previewFinish)) {
-                return;
+            if (!confirmHighValueAdd(card, roundedPrice, finish)) {
+                return false;
             }
         }
 
 
-        tableModel.addTradeAtWorkingCondition(item, roundedPrice);
+        if (entry.generation() != draftGeneration) return true; // that trade has been cleared
+        tableModel.addTradeAtCondition(item, roundedPrice, entry.condition());
         refreshSummary();
 
         // Track undo state for the card just added
@@ -1384,9 +1417,8 @@ public class TradePanel extends JPanel {
         cardTable.setRowSelectionInterval(viewRow, viewRow);
         cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
 
-        cardCodeField.setText("");
-        clearPreview();
-        cardCodeField.requestFocusInWindow();
+        entryDone();
+        return true;
     }
 
     // -------------------------------------------------------------------------
@@ -1409,6 +1441,7 @@ public class TradePanel extends JPanel {
      * @return {@code false} if no price was entered, so the card was not added
      */
     public boolean addFetchedCard(Card card, String finishType, String originalSetCode) {
+        finishType = com.cardpricer.service.CardSearchService.printedFinish(card, finishType);
         boolean isFoil = !finishType.isEmpty();
         com.cardpricer.service.CardKingdomPrices.shared().fill(card);
 
@@ -1584,11 +1617,18 @@ public class TradePanel extends JPanel {
         BigDecimal price = tableModel.priceAt(modelRow);
         BigDecimal total = price.multiply(BigDecimal.valueOf(qty));
 
+        if (qty > TradeItem.MAX_QUANTITY) {
+            lookupError.accept("This line is over the " + TradeItem.MAX_QUANTITY + " per line limit. Reduce it before copying.");
+            return;
+        }
+
         // Create new TradeItem copy
         TradeItem newItem = new TradeItem(existingItem.getCard(), existingItem.isFoil(), qty, existingItem.getFinishType());
         newItem.setQuantity(qty);
         newItem.setUnitPrice(existingItem.getUnitPrice());
         newItem.setManualOverride(existingItem.getManualCondition(),existingItem.getManualPrice());
+        if (existingItem.hasRateOverride()) newItem.setRateOverride(existingItem.getCreditRateOverride(),existingItem.getCheckRateOverride());
+        else if (existingItem.isRateReset()) newItem.resetRate();
 
         // Add to lists
 
@@ -1809,6 +1849,7 @@ public class TradePanel extends JPanel {
 
     private void clearAll() {
         if (receivedCards.isEmpty()) {
+            if (entryPresenter.hasPendingSubmissions()) { entryPresenter.cancelAll(); entryDone(); }
             return;
         }
 
@@ -1818,7 +1859,7 @@ public class TradePanel extends JPanel {
                 JOptionPane.YES_NO_OPTION);
 
         if (result == JOptionPane.YES_OPTION) {
-            draftGeneration++; entryPresenter.cancel();
+            draftGeneration++; entryPresenter.cancelAll();
             if (editingRevision==null) { TradeSessionService.discard(draftId); draftId=java.util.UUID.randomUUID(); }
             tableModel.setRowCount(0);
             clearUndoState();
@@ -1832,7 +1873,7 @@ public class TradePanel extends JPanel {
 
     private void resetTradeState(boolean discard) {
         if(discard) TradeSessionService.discard(draftId);
-        draftGeneration++; entryPresenter.cancel();
+        draftGeneration++; entryPresenter.cancelAll();
         draftId = java.util.UUID.randomUUID();
         draftRevision = 0;
         editingRevision = null;
@@ -1854,6 +1895,16 @@ public class TradePanel extends JPanel {
         cardCodeField.requestFocusInWindow();
     }
 
+    /** True while a card the person entered has not reached the table yet. */
+    public boolean hasPendingSubmissions() { return entryPresenter.hasPendingSubmissions(); }
+
+    /** Switching trades now would drop an entered card, so say so and leave it pending. */
+    private boolean refuseWhileLookingUp() {
+        if (!hasPendingSubmissions()) return false;
+        lookupError.accept("Still looking up cards you entered. Try again in a moment.");
+        return true;
+    }
+
     private boolean exportToPOS() {
         saveAndExport();
         return false;
@@ -1869,6 +1920,11 @@ public class TradePanel extends JPanel {
      * </ol>
      */
     private void saveAndExport() {
+        if (entryPresenter.hasPendingSubmissions()) {
+            // Approving now would leave an entered card off the receipt.
+            lookupError.accept("Still looking up cards you entered. Try again in a moment.");
+            return;
+        }
         if (receivedCards.isEmpty()) return;
         final com.cardpricer.model.TradeDraft draft;
         try {
@@ -1930,7 +1986,8 @@ public class TradePanel extends JPanel {
     public boolean editSavedTrade(com.cardpricer.model.TradeDraft draft) {
         if(!finishCellEdit()) return false;
         if(hasUnsavedCards() && draft.id().equals(draftId)) return true;
-        if(hasUnsavedCards()) { performAutosave(); TradeSessionService.flush(); }
+        if(refuseWhileLookingUp()) return false;
+        if(hasUnsavedCards()) { performAutosave(); TradeSessionService.flush(draftId); }
         var recovery=TradeSessionService.find(draft.id());
         if(recovery!=null) { resumeDraft(recovery);return true; }
         resetTradeState(false);
@@ -2190,7 +2247,7 @@ public class TradePanel extends JPanel {
         dialog.pack();
         dialog.setMinimumSize(new Dimension(500, 300));
         dialog.setLocationRelativeTo(getParentWindow());
-        dialog.setVisible(true); // blocks until closed (modal)
+        showGuarded(() -> { dialog.setVisible(true); return null; }); // blocks until closed (modal)
 
         return confirmed[0];
     }
@@ -2261,7 +2318,7 @@ public class TradePanel extends JPanel {
         if(!finishCellEdit()) throw new IllegalStateException("Finish editing the current cell before closing.");
         performAutosave(); TradeSessionService.flush();
     }
-    public void disposeResources() { if (previewTimer!=null) previewTimer.stop(); autosaveTimer.stop(); syncTimer.stop(); draftGeneration++; entryPresenter.cancel(); previewGeneration++; if (imagePopup!=null) imagePopup.dispose(); }
+    public void disposeResources() { if (previewTimer!=null) previewTimer.stop(); autosaveTimer.stop(); syncTimer.stop(); draftGeneration++; entryPresenter.cancelAll(); previewGeneration++; if (imagePopup!=null) imagePopup.dispose(); }
 
     public boolean hasUnsavedCards() {
         return editingRevision!=null || !receivedCards.isEmpty();
@@ -2286,7 +2343,7 @@ public class TradePanel extends JPanel {
 
     /** Offers to restore a previously crashed session (called on first EDT tick). */
     private void offerSessionRestore() {
-        com.cardpricer.gui.panel.trade.TradeRecoveryPresenter.offer(this,this::resumeDraft,()->!hasUnsavedCards());
+        com.cardpricer.gui.panel.trade.TradeRecoveryPresenter.offer(this,this::resumeDraft,()->!hasUnsavedCards() && !hasPendingSubmissions());
         if (!TradeSessionService.hasAutosave()) return;
         int choice = JOptionPane.showConfirmDialog(getParentWindow(),
                 "An unsaved trade session was found.\nWould you like to restore it?",

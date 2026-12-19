@@ -41,7 +41,7 @@ public class ScryfallApiService {
      */
     public List<Card> fetchCardsFromSet(String setCode) throws ScryfallApiException {
         List<Card> allCards = new ArrayList<>();
-        String nextPage = SEARCH_API + "?q=set:" + setCode.toLowerCase() + "&unique=prints";
+        String nextPage = SEARCH_API + "?q=set:" + setCode.toLowerCase(java.util.Locale.ROOT) + "&unique=prints";
 
         try {
             while (nextPage != null) {

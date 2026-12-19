@@ -39,6 +39,35 @@ class ConfigurationAndSyncTest {
         var loaded=new BuyRateService(file);
         assertEquals(new BigDecimal("90.00"),loaded.computePayout("TST","1","Card",new BigDecimal("100")).creditPayout());
     }
+    @Test void emptySharedFolderIsPopulatedButALostDocumentIsNotRestoredFromACleanCopy() throws Exception {
+        var repository=new RateConfigurationRepository(temp.resolve("rates.json"));
+        repository.save("",config("0.5"));
+        Path first=temp.resolve("first.json"),second=temp.resolve("second.json");
+        assertEquals("synced",repository.sync(first));
+        assertEquals("synced",repository.sync(second)); // A clean copy populates a folder it has never used.
+        assertEquals(Files.readString(first),Files.readString(second));
+        Files.delete(second);
+        assertTrue(repository.sync(second).startsWith("conflict"));
+        assertFalse(Files.exists(second));
+        repository.save(repository.read().getString("revision"),config("0.8"));
+        assertEquals("synced",repository.sync(second)); // Pending edits are published.
+        assertEquals("0.8",new JSONObject(Files.readString(second)).getJSONArray("rules").getJSONObject(0).getString("creditRate"));
+        assertThrows(java.io.IOException.class,()->repository.sync(temp.resolve("offline/shared.json")));
+        assertFalse(Files.exists(temp.resolve("offline")));
+    }
+    @Test void duplicateBountiesAreRejectedOnSaveButExistingFilesStillLoad() throws Exception {
+        Path file=temp.resolve("rates.json");
+        var service=new BuyRateService(file);
+        var duplicates=List.of(new BountyCard("Sol Ring",BigDecimal.ONE,BigDecimal.ONE),new BountyCard("SOL RING",BigDecimal.ONE,BigDecimal.ONE));
+        var error=assertThrows(IllegalArgumentException.class,()->service.saveBounties(duplicates));
+        assertTrue(error.getMessage().contains("Duplicate bounty"));
+        assertTrue(service.getBounties().isEmpty());
+        JSONObject stored=config("0.5");
+        for(var bounty:duplicates) stored.getJSONArray("bounties").put(new JSONObject()
+                .put("cardName",bounty.cardName).put("creditRate","1").put("checkRate","1"));
+        Files.writeString(file,stored.toString());
+        assertEquals(1,new BuyRateService(file).getBounties().size());
+    }
     @Test void reviewedSharedChoiceMigratesLegacyAndPreservesBothOriginals() throws Exception {
         Path local=temp.resolve("rates.json"),shared=temp.resolve("shared.json");
         var repository=new RateConfigurationRepository(local);

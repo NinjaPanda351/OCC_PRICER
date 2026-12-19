@@ -76,4 +76,77 @@ class CardCodeParserTest {
         assertEquals("WAR 13j f",CardCodeParser.format(CardCodeParser.parse("WAR 13★f")));
         assertEquals("PTHS 180* f",CardCodeParser.format(CardCodeParser.parse("PTHS 180★f")));
     }
+
+    /** Parses with these (set:number) printings in the catalog, then puts the real catalog back. */
+    private static void withPrintings(Runnable test,String... printings) {
+        var known=java.util.Set.of(printings);
+        var previous=CardCodeParser.useCatalog((set,number)->known.contains(set+":"+number.toLowerCase(java.util.Locale.ROOT)));
+        try { test.run(); } finally { CardCodeParser.useCatalog(previous); }
+    }
+
+    private static void assertParses(String input,String set,String number,String finish) {
+        var parsed=CardCodeParser.parse(input);
+        assertNotNull(parsed,input);
+        assertEquals(set+"|"+number+"|"+finish,parsed.setCode+"|"+parsed.collectorNumber+"|"+parsed.finish,input);
+        var again=CardCodeParser.parse(CardCodeParser.format(parsed));
+        assertNotNull(again,CardCodeParser.format(parsed));
+        assertEquals(set+"|"+number+"|"+finish,again.setCode+"|"+again.collectorNumber+"|"+again.finish,CardCodeParser.format(parsed));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TMH3 29, tmh3, 29, ''","MMH2 5f, mmh2, 5, F","AMH3 12, amh3, 12, ''","CMB1 3 e, cmb1, 3, E",
+            "PMH3 129s, pmh3, 129s, ''","PMH3 129sf, pmh3, 129s, F","tmh329f, tmh, 329, F","TDM3f, tdm, 3, F"})
+    void setCodesContainingDigitsStayWhole(String input,String set,String number,String finish) {
+        assertParses(input,set,number,finish);
+    }
+
+    @org.junit.jupiter.api.Test void jvcIsTheShopsOriginalDeckAndJvcaReachesTheAnthology() {
+        assertParses("JVC 1","dd2","1","");
+        assertParses("JVCA 1f","jvc","1","F");
+        assertEquals("JVCA 1",CardCodeParser.format(new com.cardpricer.model.ParsedCode("JVC","1","")));
+        assertEquals("jvc",CardCodeParser.forLookup("JVC","1","").setCode,"Deck exports carry Scryfall codes");
+        assertEquals("chk",CardCodeParser.forLookup("COK","1","").setCode);
+    }
+
+    @org.junit.jupiter.api.Test void aRealPrintingWinsOverReadingAFinishOffItsNumber() {
+        withPrintings(()->{
+            assertParses("UST 165e","ust","165e","");
+            assertParses("UST 165ef","ust","165e","F");
+            assertParses("unf206f","unf","206f","");
+            assertParses("ASTX 18s","astx","18s","");
+            assertParses("PF25 1F","pf25","1f","");
+            assertParses("PF25 1 f","pf25","1","F");
+            assertEquals("PF25 1 f",CardCodeParser.format(new com.cardpricer.model.ParsedCode("pf25","1","F")));
+            assertParses("PF25 2f","pf25","2","F");
+        },"ust:165e","unf:206f","astx:18s","astx:18","pf25:1","pf25:1f","pf25:2");
+        assertParses("40K 129s","40k","129★","S");
+        assertParses("WAR 13jf","war","13★","F");
+        assertParses("PEOE 219sf","peoe","219s","F");
+    }
+
+    @org.junit.jupiter.api.Test void letterLeadingAndDashedNumbersParseWhenTheCatalogHasThem() {
+        withPrintings(()->{
+            assertParses("WC01 ab319","wc01","ab319","");
+            assertParses("wc01 AB319f","wc01","ab319","F");
+            assertParses("PMEI 2024-5","pmei","2024-5","");
+            assertParses("PMEI 2024-5 f","pmei","2024-5","F");
+            assertParses("MED GR4 f","med","gr4","F");
+            assertParses("TDD1 T3","tdd1","t3","");
+            assertParses("PLST TD0 A80","plst","TD0-a80","");
+            assertParses("SLD ifiyw-3","sld","ifiyw-3","");
+            assertParses("SLD 681Φ","sld","681φ","");
+            assertParses("WC00 00","wc00","00","");
+            assertParses("WC00 0","wc00","0","");
+            assertNull(CardCodeParser.parse("Sol Ring"));
+            assertNull(CardCodeParser.parse("PMEI 2024-6"));
+        },"wc01:ab319","pmei:2024-5","med:gr4","tdd1:t3","plst:td0-a80","sld:ifiyw-3","sld:681φ","wc00:0","wc00:00");
+        assertNull(CardCodeParser.parse("WC01 ab319"),"Unknown without a catalog");
+    }
+
+    @org.junit.jupiter.api.Test @org.junit.jupiter.api.Timeout(2)
+    void veryLongInputIsRejectedQuickly() {
+        String digits="1".repeat(200_000);
+        assertNull(CardCodeParser.parse("tdm "+digits+"!"));
+        assertNull(CardCodeParser.parse("tdm 1"+"*".repeat(200_000)+"!"));
+    }
 }

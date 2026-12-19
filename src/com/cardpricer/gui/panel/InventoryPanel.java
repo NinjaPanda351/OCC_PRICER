@@ -136,7 +136,8 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
         tableModel = new DefaultTableModel(columns, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
-                return column == 4 || column == 5 || column == 7 || column == 9; // Only quantity columns are editable
+                // Anything typed during a load would be wiped when it finishes.
+                return !loading && (column == 4 || column == 5 || column == 7 || column == 9); // Only quantity columns are editable
             }
 
             @Override
@@ -267,7 +268,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
     public boolean isSafeToUnload() {
         if (loading) return false;
         for (int row=0;row<tableModel.getRowCount();row++)
-            if (!"0".equals(tableModel.getValueAt(row,4).toString()) || !"0".equals(tableModel.getValueAt(row,5).toString()) || !"0".equals(tableModel.getValueAt(row,7).toString())) return false;
+            if (!"0".equals(tableModel.getValueAt(row,4).toString()) || !"0".equals(tableModel.getValueAt(row,5).toString()) || !"0".equals(tableModel.getValueAt(row,7).toString()) || !"0".equals(tableModel.getValueAt(row,9).toString())) return false;
         return true;
     }
 
@@ -277,6 +278,8 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             return;
         }
 
+        // An open editor counts as an edit, and must not survive into the load.
+        if (cardTable.isEditing() && !cardTable.getCellEditor().stopCellEditing()) return;
         if (!isSafeToUnload() && JOptionPane.showConfirmDialog(this,"Discard current inventory edits and load another set?",
                 "Unsaved inventory",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
         loading=true;

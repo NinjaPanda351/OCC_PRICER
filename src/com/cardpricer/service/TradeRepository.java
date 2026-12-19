@@ -42,60 +42,70 @@ public final class TradeRepository {
             s.execute("CREATE TABLE IF NOT EXISTS inventory_status(record_key TEXT PRIMARY KEY, revision INTEGER NOT NULL, inventoried INTEGER NOT NULL, updated_at TEXT NOT NULL)");
             s.execute("CREATE TABLE IF NOT EXISTS inventory_changes(id TEXT PRIMARY KEY, record_key TEXT NOT NULL, revision INTEGER NOT NULL, sequence INTEGER NOT NULL, inventoried INTEGER NOT NULL, updated_at TEXT NOT NULL)");
             s.execute("CREATE INDEX IF NOT EXISTS inventory_changes_record ON inventory_changes(record_key,revision,sequence)");
-            if (version < 3) {
-                connection.setAutoCommit(false);
-                try {
-                    try (ResultSet rs=s.executeQuery("SELECT * FROM inventory_status")) {
-                        while (rs.next()) {
-                            String key=rs.getString("record_key"), at=rs.getString("updated_at");
-                            long revision=rs.getLong("revision");boolean value=rs.getBoolean("inventoried");
-                            UUID id=UUID.nameUUIDFromBytes((key+"\n"+revision+"\n"+value+"\n"+at).getBytes(StandardCharsets.UTF_8));
-                            insertInventoryChange(connection,new InventoryStatusChange(id,key,revision,1,value,Instant.parse(at)));
-                        }
+            if (version < 3) migrate(connection, 3, () -> {
+                try (ResultSet rs=s.executeQuery("SELECT * FROM inventory_status")) {
+                    while (rs.next()) {
+                        String key=rs.getString("record_key"), at=rs.getString("updated_at");
+                        long revision=rs.getLong("revision");boolean value=rs.getBoolean("inventoried");
+                        UUID id=UUID.nameUUIDFromBytes((key+"\n"+revision+"\n"+value+"\n"+at).getBytes(StandardCharsets.UTF_8));
+                        insertInventoryChange(connection,new InventoryStatusChange(id,key,revision,1,value,Instant.parse(at)));
                     }
-                    s.execute("PRAGMA user_version=3");
-                    connection.commit();
-                } catch (Exception failure) { connection.rollback();throw failure; }
-            }
-            if (version < 4) {
-                connection.setAutoCommit(false);
-                try {
-                    HistoryIndex.create(connection);
-                    try (var rows=s.executeQuery("SELECT snapshot FROM trades")) {
-                        while(rows.next()) indexHistory(connection,TradeDraft.fromJson(new JSONObject(rows.getString(1))));
-                    }
-                    s.execute("PRAGMA user_version=4");
-                    connection.commit();
-                } catch (Exception failure) { connection.rollback();throw failure; }
-            }
-            if(version<5) {
-                connection.setAutoCommit(false);
-                try {
-                    TradeDeletionStore.create(connection);s.execute("PRAGMA user_version=5");connection.commit();
-                } catch(Exception failure) { connection.rollback();throw failure; }
-            }
-            if(version<6) {
-                connection.setAutoCommit(false);
-                try {
-                    if(!hasColumn(connection,"drafts","editing_revision")) s.execute("ALTER TABLE drafts ADD COLUMN editing_revision INTEGER");
-                    if(!hasColumn(connection,"drafts","updated_at")) s.execute("ALTER TABLE drafts ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
-                    HistoryIndex.upgradeListing(connection);
-                    s.execute("PRAGMA user_version=6");connection.commit();
-                } catch(Exception failure) { connection.rollback();throw failure; }
-            }
-            if(version<7) {
-                connection.setAutoCommit(false);
-                try { HistoryIndex.upgradeListing(connection);s.execute("PRAGMA user_version=7");connection.commit(); } // adds price_flags and fills it from receipts
-                catch(Exception failure) { connection.rollback();throw failure; }
-            }
+                }
+            });
+            if (version < 4) migrate(connection, 4, () -> {
+                HistoryIndex.create(connection);
+                try (var rows=s.executeQuery("SELECT snapshot FROM trades")) {
+                    while(rows.next()) indexHistory(connection,TradeDraft.fromJson(new JSONObject(rows.getString(1))));
+                }
+            });
+            if (version < 5) migrate(connection, 5, () -> TradeDeletionStore.create(connection));
+            if (version < 6) migrate(connection, 6, () -> {
+                if(!hasColumn(connection,"drafts","editing_revision")) s.execute("ALTER TABLE drafts ADD COLUMN editing_revision INTEGER");
+                if(!hasColumn(connection,"drafts","updated_at")) s.execute("ALTER TABLE drafts ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+                HistoryIndex.upgradeListing(connection);
+            });
+            if (version < 7) migrate(connection, 7, () -> HistoryIndex.upgradeListing(connection)); // adds price_flags and fills it from receipts
         }
     }
+    private interface Step { void run() throws SQLException; }
+    /** One migration per immediate transaction, skipped if another process ran it while this one waited. */
+    private static void migrate(Connection connection,int to,Step step) throws SQLException {
+        try (Statement s=connection.createStatement()) {
+            s.execute("BEGIN IMMEDIATE");
+            try {
+                int current;
+                try (ResultSet rs=s.executeQuery("PRAGMA user_version")) { current=rs.getInt(1); }
+                if (current<to) { step.run();s.execute("PRAGMA user_version="+to); }
+                s.execute("COMMIT");
+            } catch (Exception failure) { s.execute("ROLLBACK");throw failure; }
+        }
+    }
+    Path database() { return database; }
     Connection connect() throws SQLException {
         Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
         try (Statement s = connection.createStatement()) {
-            s.execute("PRAGMA busy_timeout=5000"); s.execute("PRAGMA foreign_keys=ON"); s.execute("PRAGMA synchronous=FULL");
+            s.execute("PRAGMA busy_timeout=30000"); s.execute("PRAGMA foreign_keys=ON"); s.execute("PRAGMA synchronous=FULL");
         }
         return connection;
+    }
+    interface Write<T> { T run(Connection c) throws SQLException; }
+    /**
+     * Runs a transaction that writes. It takes the write lock up front: a deferred transaction that
+     * reads first fails at once with SQLITE_BUSY when it upgrades, ignoring {@code busy_timeout}.
+     */
+    <T> T write(Write<T> work) throws SQLException {
+        try (Connection c=connect(); Statement s=c.createStatement()) {
+            s.execute("BEGIN IMMEDIATE");
+            boolean done=false;
+            try {
+                T result=work.run(c);
+                s.execute("COMMIT");done=true;
+                return result;
+            } finally {
+                if (!done) try { s.execute("ROLLBACK"); }
+                catch (SQLException alreadyEnded) { /* Closing the connection discards the transaction. */ }
+            }
+        }
     }
     public void saveDraft(TradeDraft draft) throws SQLException {
         try (Connection c = connect(); PreparedStatement s = c.prepareStatement("INSERT INTO drafts(id,revision,snapshot) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM trades WHERE id=?) "
@@ -166,6 +176,21 @@ public final class TradeRepository {
     private static void requireActive(Connection c,UUID id) throws SQLException {
         if(TradeDeletionStore.contains(c,"trade:"+id,"")) throw new SQLException("This trade was deleted and cannot be restored or edited");
     }
+    List<String> outputNames(UUID id) throws SQLException {
+        var names=new ArrayList<String>();
+        try(var c=connect();var s=c.prepareStatement("SELECT name FROM jobs WHERE trade_id=?")) {
+            s.setString(1,id.toString());try(var rows=s.executeQuery()) { while(rows.next()) names.add(rows.getString(1)); }
+        }
+        return names;
+    }
+    /** Approved export contents by filename, across every committed revision. */
+    Map<String,String> outputContents(UUID id) throws SQLException {
+        var contents=new HashMap<String,String>();
+        try(var c=connect();var s=c.prepareStatement("SELECT name,content FROM jobs WHERE trade_id=? ORDER BY id")) {
+            s.setString(1,id.toString());try(var rows=s.executeQuery()) { while(rows.next()) contents.put(rows.getString(1),rows.getString(2)); }
+        }
+        return contents;
+    }
     UUID tradeForOutput(String name) throws SQLException {
         try(var c=connect();var s=c.prepareStatement("SELECT trade_id FROM jobs WHERE name=?")) {
             s.setString(1,name);try(var rows=s.executeQuery()) { if(rows.next()) return UUID.fromString(rows.getString(1)); }
@@ -217,16 +242,15 @@ public final class TradeRepository {
     /** Saves already-read originals in one transaction. */
     void importLegacy(List<Attachment> attachments) throws SQLException {
         if (attachments.isEmpty()) return;
-        try (Connection c=connect()) {
-            c.setAutoCommit(false);
+        write(c -> {
             try (PreparedStatement s=c.prepareStatement("INSERT OR IGNORE INTO legacy_records VALUES(?,?,?,?)")) {
                 for (Attachment attachment:attachments) {
                     s.setString(1,AtomicFiles.hash(attachment.content()));s.setString(2,attachment.filename());
                     s.setBytes(3,attachment.content());s.setString(4,Instant.now().toString());s.executeUpdate();
                 }
-                c.commit();
-            } catch (Exception failure) { c.rollback();throw failure; }
-        }
+            }
+            return null;
+        });
     }
     public List<com.cardpricer.model.TradeRecord> history(Path outputDirectory) throws SQLException {
         var records=new ArrayList<com.cardpricer.model.TradeRecord>();
@@ -279,58 +303,55 @@ public final class TradeRepository {
         synchronized(TradeDeletionService.LOCAL_LOCK) {
             draft.validateForApproval(); // Validate before writing anything.
             String snapshot = draft.toJson().toString();
-            try (Connection c = connect()) {
-                c.setAutoCommit(false);
-                try {
-                    requireActive(c,draft.id());
-                    try (PreparedStatement s = c.prepareStatement("SELECT snapshot FROM trades WHERE id=?")) {
-                        s.setString(1, draft.id().toString());
-                        try (ResultSet rs = s.executeQuery()) {
-                            if (rs.next()) {
-                                String previous=rs.getString(1);
-                                if (new JSONObject(previous).similar(new JSONObject(snapshot))) { c.rollback(); return; }
-                                if (expectedRevision == null)
-                                    throw new SQLException("This trade is already approved; retry its pending outputs");
-                                TradeDraft old=TradeDraft.fromJson(new JSONObject(previous));
-                                if (old.revision()!=expectedRevision) throw new SQLException("This trade changed since it was opened. Reopen it from History before editing.");
-                                try (PreparedStatement archive=c.prepareStatement("INSERT INTO trade_versions VALUES(?,?,?,?)")) {
-                                    archive.setString(1,draft.id().toString());archive.setLong(2,old.revision());
-                                    archive.setString(3,previous);archive.setString(4,Instant.now().toString());archive.executeUpdate();
-                                }
-                            } else if (expectedRevision != null) {
-                                throw new SQLException("The original trade could not be found");
+            boolean saved=write(c -> {
+                requireActive(c,draft.id());
+                try (PreparedStatement s = c.prepareStatement("SELECT snapshot FROM trades WHERE id=?")) {
+                    s.setString(1, draft.id().toString());
+                    try (ResultSet rs = s.executeQuery()) {
+                        if (rs.next()) {
+                            String previous=rs.getString(1);
+                            if (new JSONObject(previous).similar(new JSONObject(snapshot))) return false;
+                            if (expectedRevision == null)
+                                throw new SQLException("This trade is already approved; retry its pending outputs");
+                            TradeDraft old=TradeDraft.fromJson(new JSONObject(previous));
+                            if (old.revision()!=expectedRevision) throw new SQLException("This trade changed since it was opened. Reopen it from History before editing.");
+                            try (PreparedStatement archive=c.prepareStatement("INSERT INTO trade_versions VALUES(?,?,?,?)")) {
+                                archive.setString(1,draft.id().toString());archive.setLong(2,old.revision());
+                                archive.setString(3,previous);archive.setString(4,Instant.now().toString());archive.executeUpdate();
                             }
+                        } else if (expectedRevision != null) {
+                            throw new SQLException("The original trade could not be found");
                         }
                     }
-                    try (PreparedStatement s = c.prepareStatement("INSERT INTO trades VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot")) {
-                        s.setString(1, draft.id().toString()); s.setString(2, Instant.now().toString()); s.setString(3, snapshot); s.executeUpdate();
+                }
+                try (PreparedStatement s = c.prepareStatement("INSERT INTO trades VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot")) {
+                    s.setString(1, draft.id().toString()); s.setString(2, Instant.now().toString()); s.setString(3, snapshot); s.executeUpdate();
+                }
+                var settled=draft.settle();
+                var allocations=new org.json.JSONArray();
+                for (var allocation:settled.lines()) allocations.put(new JSONObject().put("lineId",allocation.line().id())
+                        .put("credit",allocation.credit().toPlainString()).put("check",allocation.check().toPlainString())
+                        .put("cost",allocation.cost().toPlainString()).put("stock",allocation.line().stock()));
+                var settlementJson=new JSONObject().put("schema",1).put("applicationVersion",com.cardpricer.util.AppVersion.CURRENT)
+                        .put("credit",settled.credit().toPlainString()).put("check",settled.check().toPlainString()).put("allocations",allocations);
+                try (PreparedStatement s=c.prepareStatement("INSERT INTO settlements VALUES(?,?) ON CONFLICT(trade_id) DO UPDATE SET snapshot=excluded.snapshot")) {
+                    s.setString(1,draft.id().toString());s.setString(2,settlementJson.toString());s.executeUpdate();
+                }
+                for (Output output : outputs) {
+                    try (PreparedStatement s = c.prepareStatement("INSERT INTO jobs(trade_id,name,content,hash) VALUES(?,?,?,?)")) {
+                        s.setString(1, draft.id().toString()); s.setString(2, output.name()); s.setString(3, output.content());
+                        s.setString(4, AtomicFiles.hash(output.content().getBytes(StandardCharsets.UTF_8))); s.executeUpdate();
                     }
-                    var settled=draft.settle();
-                    var allocations=new org.json.JSONArray();
-                    for (var allocation:settled.lines()) allocations.put(new JSONObject().put("lineId",allocation.line().id())
-                            .put("credit",allocation.credit().toPlainString()).put("check",allocation.check().toPlainString())
-                            .put("cost",allocation.cost().toPlainString()).put("stock",allocation.line().stock()));
-                    var settlementJson=new JSONObject().put("schema",1).put("applicationVersion",com.cardpricer.util.AppVersion.CURRENT)
-                            .put("credit",settled.credit().toPlainString()).put("check",settled.check().toPlainString()).put("allocations",allocations);
-                    try (PreparedStatement s=c.prepareStatement("INSERT INTO settlements VALUES(?,?) ON CONFLICT(trade_id) DO UPDATE SET snapshot=excluded.snapshot")) {
-                        s.setString(1,draft.id().toString());s.setString(2,settlementJson.toString());s.executeUpdate();
-                    }
-                    for (Output output : outputs) {
-                        try (PreparedStatement s = c.prepareStatement("INSERT INTO jobs(trade_id,name,content,hash) VALUES(?,?,?,?)")) {
-                            s.setString(1, draft.id().toString()); s.setString(2, output.name()); s.setString(3, output.content());
-                            s.setString(4, AtomicFiles.hash(output.content().getBytes(StandardCharsets.UTF_8))); s.executeUpdate();
-                        }
-                    }
-                    // An imported/competing revision must not discard different local edits.
-                    try (PreparedStatement s = c.prepareStatement("DELETE FROM drafts WHERE id=? AND snapshot=?")) {
-                        s.setString(1, draft.id().toString());s.setString(2,snapshot);s.executeUpdate();
-                    }
-                    indexHistory(c,draft);
-                    boundary.accept("beforeCommit");
-                    c.commit();
-                    boundary.accept("afterCommit");
-                } catch (Exception failure) { c.rollback(); throw failure; }
-            }
+                }
+                // An imported/competing revision must not discard different local edits.
+                try (PreparedStatement s = c.prepareStatement("DELETE FROM drafts WHERE id=? AND snapshot=?")) {
+                    s.setString(1, draft.id().toString());s.setString(2,snapshot);s.executeUpdate();
+                }
+                indexHistory(c,draft);
+                boundary.accept("beforeCommit");
+                return true;
+            });
+            if (saved) boundary.accept("afterCommit");
         }
     }
     /** Status belongs to a particular revision: a correction needs POS review again. */
@@ -370,14 +391,11 @@ public final class TradeRepository {
     /** Imports a batch in one transaction and returns how many changes were new. */
     int importInventoryChanges(List<InventoryStatusChange> changes) throws SQLException {
         if (changes.isEmpty()) return 0;
-        try (Connection c=connect()) {
-            c.setAutoCommit(false);
-            try {
-                int added=0;
-                for (var change:changes) if (insertInventoryChange(c,change)) added++;
-                c.commit();return added;
-            } catch (Exception failure) { c.rollback();throw failure; }
-        }
+        return write(c -> {
+            int added=0;
+            for (var change:changes) if (insertInventoryChange(c,change)) added++;
+            return added;
+        });
     }
 
     private static boolean insertInventoryChange(Connection c,InventoryStatusChange change) throws SQLException {
@@ -410,6 +428,7 @@ public final class TradeRepository {
     public int retryOutputs(Path destination) throws SQLException {
         synchronized(TradeDeletionService.LOCAL_LOCK) {
             int failed = 0;
+            AtomicFiles.removeAbandoned(destination);
             for (Job job : pending()) {
                 if(new TradeDeletionStore(this).contains("trade:"+job.tradeId(),job.name())) continue;
                 try {

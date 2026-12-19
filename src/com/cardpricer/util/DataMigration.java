@@ -2,7 +2,11 @@ package com.cardpricer.util;
 import org.json.JSONObject;
 import java.io.IOException;
 import java.nio.file.*;
-/** Resumable verified copies preserve originals and never replace different destination files. */
+/**
+ * Resumable verified copies preserve originals and never replace different destination files.
+ * A file listed in the manifest was already migrated and is never copied or compared again,
+ * so later edits and deletions in the destination stand.
+ */
 public final class DataMigration {
     private DataMigration() {}
     public static void migrate(Path source, Path destination) throws IOException {
@@ -14,7 +18,9 @@ public final class DataMigration {
         try (var paths=Files.walk(source)) {
             for (Path file:paths.filter(Files::isRegularFile).toList()) {
                 if (Files.isSymbolicLink(file)) continue;
-                Path relative=source.relativize(file); Path target=destination.resolve(relative).normalize();
+                Path relative=source.relativize(file);
+                if (completed.has(relative.toString())) continue;
+                Path target=destination.resolve(relative).normalize();
                 if (!target.startsWith(destination)) throw new IOException("Migration path escapes destination");
                 String hash=AtomicFiles.hash(Files.readAllBytes(file));
                 if (Files.exists(target)) {

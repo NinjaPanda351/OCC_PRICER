@@ -98,7 +98,10 @@ public class TradeSessionService {
             Long editingRevision,java.util.function.Consumer<RuntimeException> completed) {
         SAVES.submit(id,()->saveDraft(capture.get(),editingRevision),completed);
     }
+    /** Waits for every draft; use when the application closes. */
     public static void flush() { SAVES.flush(java.time.Duration.ofSeconds(10)); }
+    /** Waits for queued saves but fails only if this draft could not be saved. */
+    public static void flush(java.util.UUID id) { SAVES.flush(id,java.time.Duration.ofSeconds(10)); }
     public static boolean hasTypedDraft() { return Files.exists(draftPath()) || !drafts().isEmpty(); }
     public static com.cardpricer.model.TradeDraft loadDraft() throws java.io.IOException {
         var drafts=drafts();

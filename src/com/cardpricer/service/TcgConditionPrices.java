@@ -147,24 +147,31 @@ public final class TcgConditionPrices {
                 Path file = directory.resolve(set + ".tsv");
                 SetData data = null;
                 Path idFile = directory.resolve(set + ".ids.tsv");
-                if (freshFile(file)) data = new SetData(readCache(file), readIds(idFile), Files.getLastModifiedTime(file).toInstant());
+                boolean retryLater = false; // stale or partial data is served, but the download is tried again
+                if (freshFile(file) && Files.exists(idFile)) data = new SetData(readCache(file), readIds(idFile), Files.getLastModifiedTime(file).toInstant());
                 if (data == null) {
                     try {
                         var products = parseSkus(fetch.apply(BASE + "/sets/" + set + "/skus"));
                         Map<String, long[]> byScryfall;
                         try { byScryfall = parseProductIds(fetch.apply(BASE + "/sets/" + set + "/cards")); }
-                        catch (RuntimeException failure) { byScryfall = readIds(idFile); } // still price cards whose ids the catalog saved
+                        catch (RuntimeException failure) {
+                            byScryfall = readIds(idFile); // still price cards whose ids the catalog saved
+                            retryLater = !Files.exists(idFile);
+                        }
                         Files.createDirectories(directory);
-                        AtomicFiles.write(idFile, writeIds(byScryfall));
+                        if (!retryLater) AtomicFiles.write(idFile, writeIds(byScryfall)); // a missing id file marks the set incomplete
                         AtomicFiles.write(file, writeCache(products));
-                        data = new SetData(products, byScryfall, Instant.now());
+                        data = new SetData(products, byScryfall, retryLater ? Instant.EPOCH : Instant.now());
                     } catch (RuntimeException | IOException failure) {
-                        if (Files.exists(file)) data = new SetData(readCache(file), readIds(idFile), Files.getLastModifiedTime(file).toInstant()); // old data beats none
-                        else throw failure;
+                        if (!Files.exists(file)) throw failure;
+                        data = new SetData(readCache(file), readIds(idFile), // old data beats none
+                                Files.exists(idFile) ? Files.getLastModifiedTime(file).toInstant() : Instant.EPOCH);
+                        retryLater = true;
                     }
                 }
+                if (retryLater) failedAt.put(set, Instant.now()); // throttles the reload that stale data asks for
+                else failedAt.remove(set);
                 sets.put(set, data);
-                failedAt.remove(set);
             } catch (Exception | LinkageError failure) {
                 failedAt.put(set, Instant.now());
                 System.err.println("TCGplayer prices for set " + set + " failed: " + failure.getMessage());

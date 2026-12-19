@@ -50,8 +50,7 @@ public class UpdateCheckService {
                         : latestTag;
 
                 if (isNewer(latestVersion, AppVersion.CURRENT)) {
-                    JPanel banner = buildBanner(latestVersion);
-                    SwingUtilities.invokeLater(() -> onUpdateAvailable.accept(banner));
+                    SwingUtilities.invokeLater(() -> onUpdateAvailable.accept(buildBanner(latestVersion)));
                 }
             } catch (Exception e) {
                 // Network errors are silently ignored — update check is best-effort

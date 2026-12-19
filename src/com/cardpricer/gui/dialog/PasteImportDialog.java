@@ -303,8 +303,11 @@ public class PasteImportDialog extends JDialog {
                     validCodes.addAll(codes);
                     valid += qty;
                 } else {
+                    Matcher m = MOXFIELD_LINE_PATTERN.matcher(trimmed);
+                    String reason = m.matches() && lineQuantity(m.group(1)) == 0
+                            ? "quantity must be 1 to " + com.cardpricer.model.TradeItem.MAX_QUANTITY : "cannot parse";
                     previewModel.addElement(new ListItem(
-                            "Error  \"" + trimmed + "\"   cannot parse", false));
+                            "Error  \"" + trimmed + "\"   " + reason, false));
                     invalid++;
                 }
             } else {
@@ -358,7 +361,8 @@ public class PasteImportDialog extends JDialog {
         Matcher m = MOXFIELD_LINE_PATTERN.matcher(line);
         if (!m.matches()) return List.of();
 
-        int qty        = Integer.parseInt(m.group(1));
+        int qty        = lineQuantity(m.group(1));
+        if (qty == 0) return List.of();
         // group 2 = card name (not used for lookup)
         String rawSet  = m.group(3).toUpperCase(java.util.Locale.ROOT);
         String rawColl = m.group(4);
@@ -369,6 +373,16 @@ public class PasteImportDialog extends JDialog {
 
         ParsedCode parsed = CardCodeParser.forLookup(rawSet, collNum, finish);
         return Collections.nCopies(qty, parsed);
+    }
+
+    /** The line's quantity, or 0 if it is not between 1 and the per-line limit. */
+    private static int lineQuantity(String digits) {
+        try {
+            int qty = Integer.parseInt(digits);
+            return qty <= com.cardpricer.model.TradeItem.MAX_QUANTITY ? Math.max(qty, 0) : 0;
+        } catch (NumberFormatException tooLong) {
+            return 0;
+        }
     }
 
     // ── Fetch logic ───────────────────────────────────────────────────────────

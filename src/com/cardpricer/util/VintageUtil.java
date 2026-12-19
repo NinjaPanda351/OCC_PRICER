@@ -43,6 +43,7 @@ public final class VintageUtil {
         )));
 
         Map<String, String> m = new HashMap<>();
+        m.put("jvca",                "jvc"); // Duel Decks Anthology; typed "JVC" is the original (dd2)
         m.put("alpha",               "lea");
         m.put("limitededitionalpha", "lea");
         m.put("beta",                "leb");

@@ -81,25 +81,39 @@ public class TradeHistoryService {
 
         public String refreshIndex() throws Exception {
             var deletionResult=new TradeDeletionService(repository,local,shared).sync();
+            com.cardpricer.util.AtomicFiles.removeAbandoned(local);
             lastReadCount=0;
+            var skipped=new ArrayList<>(deletionResult.unreadable());
             var legacy=new ArrayList<TradeRepository.Attachment>();
-            lastReadCount+=index.scan(local,"receipt",repository.receiptNames(),false,new HistoryIndex.Loader() {
+            var localScan=index.scan(local,"receipt",repository.receiptNames(),false,new HistoryIndex.Loader() {
                 @Override public HistoryIndex.Loaded read(Path file) throws Exception {
                     var loaded=readReceipt(file);
                     if(loaded.record().tradeId==null) legacy.add(TradeRepository.Attachment.read(file));
                     return loaded;
                 }
                 @Override public void flush() throws Exception { repository.importLegacy(legacy);legacy.clear(); }
-            }).reads();
+            });
+            lastReadCount+=localScan.reads();skipped.addAll(localScan.skipped());
             String notice=deletionResult.pending()>0 ? "Some deletions are waiting for file cleanup or shared sync." : "";
             if(shared!=null) {
                 try {
                     if(!Files.isDirectory(shared)) throw new IOException("Shared folder unavailable");
-                    if(!shared.equals(local)) lastReadCount+=index.scan(shared,"receipt",Set.of(),true,TradeHistoryService::readReceipt).reads();
-                    lastReadCount+=index.scan(shared.resolve(SharedTradeService.DIRECTORY),"revision",Set.of(),false,SharedTradeService::historyFile).reads();
+                    if(!shared.equals(local)) {
+                        var receipts=index.scan(shared,"receipt",Set.of(),true,TradeHistoryService::readReceipt);
+                        lastReadCount+=receipts.reads();skipped.addAll(receipts.skipped());
+                    }
+                    var revisions=index.scan(shared.resolve(SharedTradeService.DIRECTORY),"revision",Set.of(),false,SharedTradeService::historyFile);
+                    lastReadCount+=revisions.reads();skipped.addAll(revisions.skipped());
+                    skipped.addAll(SharedTradeService.skippedFiles(shared));
                 } catch(IOException failure) {
                     notice="Shared history unavailable; showing saved history. Refresh to retry.";
                 }
+            }
+            if(!skipped.isEmpty()) {
+                var names=skipped.stream().distinct().sorted().toList();
+                String listed=String.join(", ",names.subList(0,Math.min(3,names.size())))
+                        +(names.size()>3 ? " and "+(names.size()-3)+" more" : "");
+                notice+=(notice.isEmpty() ? "" : " ")+"Skipped "+names.size()+" unreadable file(s): "+listed+".";
             }
             return notice;
         }

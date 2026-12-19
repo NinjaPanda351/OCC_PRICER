@@ -1,3 +1,13 @@
+v5.0.24
+- Price check shows the saved catalog price at once, then the live Scryfall price, and says which one you are seeing.
+- Cards entered while another is still looking up are no longer dropped. A price or high-value question raised by a typed code ignores keys until you pause, so typing the next code cannot answer it. Save for later and Drafts wait until lookups finish.
+- Foil-only and etched-only printings typed without a suffix get their printed finish and price. Fixed several card codes and name searches that found nothing or the wrong printing; JVCA is the code for the Jace vs. Chandra set itself, while JVC still means Jace vs. Chandra Duel Decks as before.
+- Speed: card names, history and the shared folder load and update faster.
+- Shared folder: one unreadable or damaged file no longer blocks history, deletions or status updates; an empty shared folder receives this computer's buy rates; creating a shared copy of an older trade keeps its approved files.
+- Surge-only inventory counts and typed buy rates on duplicated lines are no longer lost. Downloading files asks before overwriting. Closing during a set pricing run or card lookup asks first.
+- A line holds at most 9,999 cards. Duplicate bounty names are rejected. Two themes that never loaded were removed.
+- Offline, TCGplayer price downloads no longer retry endlessly. A saved catalog that cannot be read is downloaded again.
+
 v5.0.23
 - New POS Profile tab in Preferences. The department, category and tax code written to receiving and price-list files, the character that replaces commas in receiving descriptions, the foil, etched and surge letters on stock codes, and whether promo-set printings use their base set's foil code can now be changed without editing the program. A preview shows the codes and rows before you save. The built-in OCC profile is used until you save one.
 - Each save is a new numbered version and earlier versions are kept, so settings can be reviewed or restored. Saving fails if the profile changed since the tab was opened. Trades already approved keep the files they were approved with; new exports use the active profile.

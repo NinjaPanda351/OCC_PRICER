@@ -33,7 +33,7 @@ import java.util.Map;
  * Contains three tabs: Local Files, Shared Files (configured via Preferences), and
  * History (trade receipts with preview and print/PDF support).
  */
-public class FileManagerPanel extends JPanel {
+public class FileManagerPanel extends JPanel implements ManagedPanel {
 
     private static final String   HELP_TITLE = "File Manager — Help";
     private static final String[] HELP_COLS  = {"Tab / Feature", "Description"};
@@ -1303,31 +1303,33 @@ public class FileManagerPanel extends JPanel {
         }
 
         File destinationDir = chooser.getSelectedFile();
-        int successCount = 0;
-        int failCount = 0;
-
+        List<Download> downloads = new ArrayList<>();
         for (int selectedRow : selectedRows) {
-            try {
-                int modelRow = fileTable.convertRowIndexToModel(selectedRow);
-                String sourcePath = (String) tableModel.getValueAt(modelRow, 4);
-                String filename = (String) tableModel.getValueAt(modelRow, 0);
-
-                File sourceFile = new File(sourcePath);
-                File destFile = new File(destinationDir, filename);
-
-                Files.copy(sourceFile.toPath(), destFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                successCount++;
-            } catch (IOException e) {
-                failCount++;
-                e.printStackTrace();
-            }
+            int modelRow = fileTable.convertRowIndexToModel(selectedRow);
+            downloads.add(new Download(Path.of((String) tableModel.getValueAt(modelRow, 4)),
+                    destinationDir.toPath().resolve((String) tableModel.getValueAt(modelRow, 0))));
         }
+
+        boolean overwrite = false;
+        long existing = downloads.stream().filter(d -> Files.exists(d.target())).count();
+        if (existing > 0) {
+            String[] options = {"Overwrite", "Skip existing", "Cancel"};
+            int choice = JOptionPane.showOptionDialog(this,
+                    existing + " of the selected file(s) already exist in " + destinationDir.getAbsolutePath() + ".",
+                    "Files already exist", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                    null, options, options[1]);
+            if (choice != 0 && choice != 1) return;
+            overwrite = choice == 0;
+        }
+        DownloadResult copied = copyDownloads(downloads, overwrite);
+        int successCount = copied.copied();
 
         String message = String.format(java.util.Locale.ROOT, "Download complete!\n\n" +
                         "Success: %d file(s)\n" +
+                        "Skipped (already there): %d file(s)\n" +
                         "Failed: %d file(s)\n\n" +
                         "Location: %s",
-                successCount, failCount, destinationDir.getAbsolutePath());
+                successCount, copied.skipped(), copied.failed(), destinationDir.getAbsolutePath());
 
         JOptionPane.showMessageDialog(this,
                 message,
@@ -1336,6 +1338,30 @@ public class FileManagerPanel extends JPanel {
 
         statusLabel.setText(String.format(java.util.Locale.ROOT, "Downloaded %d file(s)", successCount));
     }
+
+    record Download(Path source, Path target) {}
+    record DownloadResult(int copied, int skipped, int failed) {}
+
+    /** Copies each file; an existing target is replaced only when {@code overwrite} is set. */
+    static DownloadResult copyDownloads(List<Download> downloads, boolean overwrite) {
+        int copied = 0, skipped = 0, failed = 0;
+        for (Download download : downloads) {
+            try {
+                if (overwrite) Files.copy(download.source(), download.target(), StandardCopyOption.REPLACE_EXISTING);
+                else Files.copy(download.source(), download.target());
+                copied++;
+            } catch (java.nio.file.FileAlreadyExistsException e) {
+                skipped++;
+            } catch (IOException e) {
+                failed++;
+                e.printStackTrace();
+            }
+        }
+        return new DownloadResult(copied, skipped, failed);
+    }
+
+    /** A running deletion must finish and report on this panel before it can be discarded. */
+    @Override public boolean isSafeToUnload() { return !deletionPending; }
 
     private void openSelectedFolder() {
         int selectedRow = fileTable.getSelectedRow();

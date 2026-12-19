@@ -7,6 +7,11 @@ import java.math.BigDecimal;
  * Similar to OrderItem but specifically for trades
  */
 public class TradeItem {
+    /**
+     * Most copies a person can put on one line. Enforced where quantities are typed or imported, not here,
+     * so trades saved before the limit still load.
+     */
+    public static final int MAX_QUANTITY = 9_999;
     private java.util.UUID lineId = java.util.UUID.randomUUID();
     private BigDecimal manualPrice;
     private String manualCondition;
