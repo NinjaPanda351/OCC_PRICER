@@ -8,6 +8,12 @@ import java.util.Set;
 final class SetPricerFilter {
     private static final Set<String> EXCLUDED_TYPES = Set.of(
             "promo", "token", "memorabilia", "minigame", "alchemy", "vanguard");
+    /** Hidden from the set list only; their cards can still be priced. */
+    private static final Set<String> LIST_HIDDEN_TYPES = Set.of("treasure_chest", "funny", "box");
+    /** Alpha-era and other sets hidden from the set list. */
+    private static final Set<String> LIST_HIDDEN_CODES = Set.of(
+            "lea", "leb", "2ed", "arn", "atq", "leg", "drk", "30a", "ptc",
+            "ounk", "unk", "ulst", "punk", "ptg", "hho", "cmb1", "cmb2");
     private static final Set<String> EXCLUDED_LAYOUTS = Set.of(
             "token", "double_faced_token", "emblem", "art_series", "vanguard", "planar", "scheme");
 
@@ -24,8 +30,26 @@ final class SetPricerFilter {
                 || normalized.endsWith("front cards");
     }
 
+    private static final java.util.List<String> EVENT_WORDS = java.util.List.of(
+            "world championship", "collectors' edition", "collectors\u2019 edition", "pro tour", "gold-bordered",
+            "celebration", "prerelease", "launch party", "game day", "magic online", "friday night",
+            "grand prix", "judge gift", "player rewards", "duels of the planeswalkers", "championship",
+            "league", "release event", "store championship", "rptq", "magic player");
+
+    private static boolean eventSet(String name) {
+        return name.startsWith("the list") || name.endsWith(" planes") || name.endsWith(" schemes")
+                || name.contains("sticker") || name.contains("playtest") || name.contains("unknown event")
+                || EVENT_WORDS.stream().anyMatch(name::contains);
+    }
+
     static boolean includeSet(JSONObject set) {
-        return !set.optBoolean("digital") && !set.optBoolean("oversized")
+        String code = set.getString("code").toLowerCase(Locale.ROOT);
+        String name = set.getString("name").toLowerCase(Locale.ROOT);
+        boolean hidden = !com.cardpricer.util.SetList.hasCustomCode(code) && !code.equals("unf")
+                && !com.cardpricer.util.SetList.isValidSetCode(com.cardpricer.util.SetList.fromScryfallCode(code))
+                && (LIST_HIDDEN_CODES.contains(code) || LIST_HIDDEN_TYPES.contains(set.optString("set_type").toLowerCase(Locale.ROOT))
+                || eventSet(name));
+        return !hidden && !set.optBoolean("digital") && !set.optBoolean("oversized")
                 && !excludedProduct(set.getString("code"), set.getString("name"), set.getString("set_type"));
     }
 

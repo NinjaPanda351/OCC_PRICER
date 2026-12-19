@@ -54,7 +54,7 @@ public class SetList {
             "KLD",
             "KHM", "KHC",
             "NEO", "NEC",
-            "KTK", "LEG", "LGN", "LRW", "ORI",
+            "KTK", "LGN", "LRW", "ORI",
             "MOM", "MOC", "MAT",
             "MAR", "MSH", "MSC", "SPM", "SPE",
             "EXP", "MPS", "MP2", "MED",
@@ -74,6 +74,7 @@ public class SetList {
             "SHM", "SOI", "ALA",
             "SS3", "SS2", "SS1", "SPG",
             "S99", "S00", "SCD",
+            "SLZ", "SLC", "SLU", "Q06", "Q07", "G18",
             "SNC", "NCC",
             "STA", "STX",
             "STH",
@@ -88,7 +89,7 @@ public class SetList {
             "UMA",
             "UNF",
             "ACR", "WHO", "PIP", "REX", "BOT", "40K",
-            "2ED", "UDS", "ULG", "USG", "VIS",
+            "UDS", "ULG", "USG", "VIS",
             "WAR", "WTH",
             "WOE", "WOC", "WOT",
             "WWK", "ZEN", "ZNR", "ZNC", "ZNE"
@@ -138,6 +139,11 @@ public class SetList {
     private static void addMapping(String customCode, String apiCode) {
         CUSTOM_TO_API.put(customCode.toUpperCase(), apiCode.toLowerCase());
         API_TO_CUSTOM.put(apiCode.toLowerCase(), customCode.toUpperCase());
+    }
+
+    /** True when a Scryfall code is one of our own custom-coded sets (always kept). */
+    public static boolean hasCustomCode(String scryfallCode) {
+        return scryfallCode != null && API_TO_CUSTOM.containsKey(scryfallCode.toLowerCase());
     }
 
     /**
