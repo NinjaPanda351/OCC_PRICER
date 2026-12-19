@@ -44,6 +44,9 @@ final class CardResultsView extends JComponent implements Scrollable {
     private Layout layout = Layout.LIST;
     private int selected = -1, hover = -1;
     private Listener listener;
+    private String condition = "NM";
+    private final com.cardpricer.service.ConditionPricing conditions =
+            com.cardpricer.service.ConditionPricing.standard(new com.cardpricer.service.PricingService());
 
     CardResultsView() {
         setFocusable(true);
@@ -224,13 +227,13 @@ final class CardResultsView extends JComponent implements Scrollable {
             int lineHeight = plain.getHeight(), y = area.y + (area.height - lineHeight * 3) / 2 + plain.getAscent();
             drawText(g, name(card), getFont().deriveFont(Font.BOLD, getFont().getSize2D() + 1f), textColor, x, y, width);
             drawText(g, detail(card), getFont(), muted, x, y + lineHeight, width);
-            drawText(g, prices(card), getFont(), textColor, x, y + lineHeight * 2, width);
+            drawText(g, priceText(card), getFont(), textColor, x, y + lineHeight * 2, width);
         } else {
             int x = area.x + UIScale.scale(10), width = area.width - UIScale.scale(20), y = imageY + imageHeight + UIScale.scale(6) + plain.getAscent();
             drawCentered(g, name(card), getFont().deriveFont(Font.BOLD), textColor, area.x + area.width / 2, y, width);
             if (layout != Layout.GALLERY) {
                 drawCentered(g, detail(card), getFont(), muted, area.x + area.width / 2, y + plain.getHeight(), width);
-                drawCentered(g, fittingPrices(card, plain, width), getFont(), textColor, area.x + area.width / 2, y + plain.getHeight() * 2, width);
+                drawCentered(g, fit(priceText(card), plain, width, true), getFont(), textColor, area.x + area.width / 2, y + plain.getHeight() * 2, width);
             }
         }
     }
@@ -283,10 +286,36 @@ final class CardResultsView extends JComponent implements Scrollable {
         return text.toString();
     }
 
-    private static String fittingPrices(Card card, FontMetrics metrics, int width) {
-        String full = prices(card);
-        return metrics.stringWidth(full) <= width ? full
+    private static String fit(String full, FontMetrics metrics, int width, boolean shorten) {
+        return !shorten || metrics.stringWidth(full) <= width ? full
                 : full.replace("  |  ", " ").replace("Foil ", "F ").replace("Etched ", "E ");
+    }
+
+    /** Shows every card's prices in this condition. */
+    void setCondition(String next) { condition = next; repaint(); }
+
+    String priceText(Card card) { return prices(card, condition, conditions); }
+
+    /** NM is the listed market price; a worn condition is priced as a trade line would be. */
+    static String prices(Card card, String condition, com.cardpricer.service.ConditionPricing conditions) {
+        if ("NM".equals(condition)) return prices(card);
+        var text = new StringBuilder();
+        boolean flagged = false;
+        for (String finish : new String[]{"", "F", "E"}) {
+            if (!com.cardpricer.service.CardSearchService.hasPrice(card, finish)) continue;
+            var market = switch (finish) {
+                case "F" -> card.getFoilPriceAsBigDecimal();
+                case "E" -> card.getEtchedPriceAsBigDecimal();
+                default -> card.getPriceAsBigDecimal();
+            };
+            if (!text.isEmpty()) text.append("  |  ");
+            text.append(switch (finish) { case "F" -> "Foil "; case "E" -> "Etched "; default -> ""; });
+            if (com.cardpricer.util.SecretLair.needsLookUp(card, finish)) { text.append("look up"); continue; }
+            var quote = conditions.quote(card, finish, condition, market);
+            flagged |= quote.flagged();
+            text.append(String.format(java.util.Locale.ROOT, "$%.2f", quote.value()));
+        }
+        return text.isEmpty() ? "No price" : condition + " " + text + (flagged ? " \u26A0" : "");
     }
 
     static String prices(Card card) {
@@ -299,7 +328,7 @@ final class CardResultsView extends JComponent implements Scrollable {
 
     @Override public String getToolTipText(MouseEvent event) {
         int index = indexAt(event.getPoint());
-        return index < 0 ? null : name(cards.get(index)) + "  " + detail(cards.get(index)) + "  ·  " + prices(cards.get(index));
+        return index < 0 ? null : name(cards.get(index)) + "  " + detail(cards.get(index)) + "  ·  " + priceText(cards.get(index));
     }
 
     // ── Scrollable ────────────────────────────────────────────────────────────

@@ -1,3 +1,7 @@
+v5.0.26
+- Name search (F2) has a Condition box in place of the set field. Results, preview and the bottom bar show prices in that condition. Type a set in the search box instead, such as "3ed light bo".
+- End a name search with nm, lp, mp, hp or dmg to pick the condition, such as "tdm 1 lp". A new search starts at NM. Choosing a condition here does not change what is added to the trade.
+
 v5.0.25
 - The "New cards" condition now applies to the next card only and then returns to NM. Changing the condition of a card already in the trade no longer changes it.
 - Name search results show etched prices, so etched-only printings no longer read "No price".
