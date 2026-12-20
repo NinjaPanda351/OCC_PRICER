@@ -34,6 +34,8 @@ import java.util.Map;
  */
 public class FileManagerPanel extends JPanel implements ManagedPanel {
 
+    private static final System.Logger LOG = System.getLogger(FileManagerPanel.class.getName());
+
     private static final String   HELP_TITLE = "File Manager — Help";
     private static final String[] HELP_COLS  = {"Tab / Feature", "Description"};
     private static final String[][] HELP_ROWS = {
@@ -1353,7 +1355,10 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
                 skipped++;
             } catch (IOException e) {
                 failed++;
-                e.printStackTrace();
+                // NIO messages carry file paths, and trade file names can hold customer names.
+                IOException redacted = new IOException(e.getClass().getName());
+                redacted.setStackTrace(e.getStackTrace());
+                LOG.log(System.Logger.Level.WARNING, "File download copy failed", redacted);
             }
         }
         return new DownloadResult(copied, skipped, failed);

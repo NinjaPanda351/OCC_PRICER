@@ -26,6 +26,7 @@ import java.util.function.Consumer;
  * <p>Nothing is installed until the user clicks and confirms.
  */
 public class UpdateCheckService {
+    private static final System.Logger LOG = System.getLogger(UpdateCheckService.class.getName());
 
     private static final String API_URL =
             "https://api.github.com/repos/" + AppVersion.GITHUB_OWNER
@@ -59,8 +60,8 @@ public class UpdateCheckService {
                             buildBanner(latestVersion, installer, prepareExit)));
                 }
             } catch (Exception e) {
-                // Network errors are silently ignored — update check is best-effort
-                System.err.println("[UpdateCheck] Check failed: " + e.getMessage());
+                // Update check is best-effort: log and carry on without a banner
+                LOG.log(System.Logger.Level.WARNING, "Update check failed", e);
             }
         }, "update-check-thread");
         thread.setDaemon(true);
@@ -181,7 +182,7 @@ public class UpdateCheckService {
                 Desktop.getDesktop().browse(new URI(RELEASES_PAGE));
             }
         } catch (Exception e) {
-            System.err.println("[UpdateCheck] Failed to open browser: " + e.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "Failed to open browser", e);
         }
     }
 }

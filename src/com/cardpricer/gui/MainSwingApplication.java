@@ -34,6 +34,8 @@ import java.util.prefs.Preferences;
  */
 public class MainSwingApplication {
 
+    private static final System.Logger LOG = System.getLogger(MainSwingApplication.class.getName());
+
     // Main frame parts
     private JFrame frame;
     private JPanel contentArea;          // will hold screens
@@ -538,7 +540,7 @@ public class MainSwingApplication {
             load.run();
             loaded = true;
         } catch (Exception failure) {
-            System.err.println("Saved catalog could not be loaded; downloading: " + failure.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "Saved catalog could not be loaded; downloading", failure);
         }
         if (stale || !loaded) download.run();
     }

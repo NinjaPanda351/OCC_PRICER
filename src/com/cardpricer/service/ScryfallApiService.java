@@ -20,6 +20,7 @@ import java.util.List;
  * for running them off the EDT.
  */
 public class ScryfallApiService {
+    private static final System.Logger LOG = System.getLogger(ScryfallApiService.class.getName());
     private CardSearchService interactiveSearch;
     public synchronized CardSearchService interactiveSearch(CardRepository catalog) {
         if(interactiveSearch==null || !interactiveSearch.serves(catalog)) interactiveSearch=new CardSearchService(catalog,this);
@@ -43,7 +44,7 @@ public class ScryfallApiService {
 
         try {
             while (nextPage != null) {
-                System.out.println("Fetching page from Scryfall...");
+                LOG.log(System.Logger.Level.DEBUG, "Fetching page from Scryfall");
                 JSONObject response = makeApiCall(nextPage);
                 JSONArray data = response.getJSONArray("data");
 
@@ -64,7 +65,7 @@ public class ScryfallApiService {
                 }
             }
 
-            System.out.println("Successfully fetched " + allCards.size() + " cards");
+            LOG.log(System.Logger.Level.INFO, "Fetched " + allCards.size() + " cards");
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -133,7 +134,7 @@ public class ScryfallApiService {
                 long backoff = RATE_LIMITED_BACKOFF_MS;
                 try { backoff = Math.max(1, Math.min(60, Long.parseLong(conn.getHeaderField("Retry-After").trim()))) * 1000; }
                 catch (RuntimeException noHeader) { /* keep the default */ }
-                System.err.println("[ScryfallApiService] HTTP 429 on " + urlStr + " (thread " + Thread.currentThread().getName()
+                LOG.log(System.Logger.Level.WARNING, "HTTP 429 on " + urlStr + " (thread " + Thread.currentThread().getName()
                         + ") — backing off " + backoff / 1000 + "s before retry");
                 conn.disconnect();
                 Thread.sleep(backoff);
@@ -187,35 +188,5 @@ public class ScryfallApiService {
         Card card=com.cardpricer.util.SecretLair.zeroFoilPrices(ProviderCardMapper.fromJson(json));
         card.setPriceObservedAt(java.time.Instant.now().toString());
         return card;
-    }
-
-    /**
-     * Test main method - remove this later or move to a test class
-     */
-    static void main(String[] args) {
-        ScryfallApiService service = new ScryfallApiService();
-
-        System.out.println("=== Testing Single Card Fetch ===");
-        try {
-            Card card = service.fetchCard("40k", "149");
-            System.out.println("Found: " + card);
-            System.out.println("Normal Price: $" + card.getPrice());
-            System.out.println("Foil Price: $" + card.getFoilPrice());
-        } catch (ScryfallApiException e) {
-            System.err.println("Error: " + e.getMessage());
-            e.printStackTrace();
-        }
-
-        System.out.println("\n=== Testing Set Fetch ===");
-        try {
-            List<Card> cards = service.fetchCardsFromSet("tla");
-            System.out.println("\nFirst 5 cards:");
-            for (int i = 0; i < Math.min(5, cards.size()); i++) {
-                System.out.println(cards.get(i));
-            }
-        } catch (ScryfallApiException e) {
-            System.err.println("Error: " + e.getMessage());
-            e.printStackTrace();
-        }
     }
 }

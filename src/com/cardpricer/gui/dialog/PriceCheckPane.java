@@ -27,6 +27,8 @@ import java.util.function.BiPredicate;
  */
 final class PriceCheckPane extends JPanel {
 
+    private static final System.Logger LOG = System.getLogger(PriceCheckPane.class.getName());
+
     private enum Source { LIVE, CHECKING, FAILED, CATALOG }
     private record Found(Card card, boolean cached) {}
 
@@ -330,7 +332,7 @@ final class PriceCheckPane extends JPanel {
                 if (fetched.getSetCode().equalsIgnoreCase(shown.getSetCode())
                         && fetched.getCollectorNumber().equalsIgnoreCase(shown.getCollectorNumber())) live = fetched;
             } catch (Exception offline) {
-                System.err.println("[PriceCheck] Live price unavailable: " + offline.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "Live price unavailable", offline);
             }
             Card result = live;
             SwingUtilities.invokeLater(() -> applyLive(request, result));
