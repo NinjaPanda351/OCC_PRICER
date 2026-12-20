@@ -57,10 +57,6 @@ Override with `-Dcardpricer.dataDir=/path` for isolated verification.
 
 | Document | Description |
 |---|---|
-| [Operations Guide](docs/OPERATIONS.md) | Detailed trade, storage, sync, and export behavior |
-| [POS Schema](docs/POS_SCHEMA.md) | 19-column receiving CSV specification |
-| [Desktop Scalability](docs/DESKTOP_SCALABILITY.md) | Performance benchmarks (10k trades, 100k history) |
-| [UI Refresh](docs/UI_REFRESH.md) | Interface design notes |
 | [Third-Party Notices](THIRD_PARTY_NOTICES.md) | Dependency licenses |
 | [Changelog](src/changelog.txt) | Version history |
 
@@ -75,14 +71,6 @@ Override with `-Dcardpricer.dataDir=/path` for isolated verification.
 | JSON | [JSON-java](https://github.com/stleary/JSON-java) 20231013 |
 | Build | Maven with Shade Plugin (single executable JAR) |
 | Testing | JUnit Jupiter 6.1.3 |
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on reporting issues and submitting changes.
-
-## Security
-
-See [SECURITY.md](SECURITY.md) for the security policy and how to report vulnerabilities.
 
 ## License
 
