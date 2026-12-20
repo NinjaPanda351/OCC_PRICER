@@ -24,6 +24,24 @@ public final class TradeRepository {
         this.database = database.toAbsolutePath();
         this.boundary = boundary;
         Files.createDirectories(this.database.getParent());
+        prepareRetryingWhileBusy();
+    }
+    /**
+     * SQLite reports busy at once, ignoring {@code busy_timeout}, when two first opens collide while switching
+     * to WAL. Every step of the setup is safe to repeat, so wait briefly and run it again.
+     */
+    private void prepareRetryingWhileBusy() throws SQLException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        while (true) {
+            try { prepare(); return; }
+            catch (SQLException busy) {
+                if ((busy.getErrorCode() & 0xff) != 5 /* SQLITE_BUSY */ || System.nanoTime() > deadline) throw busy;
+                java.util.concurrent.locks.LockSupport.parkNanos(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(20));
+                if (Thread.currentThread().isInterrupted()) throw busy;
+            }
+        }
+    }
+    private void prepare() throws SQLException {
         try (Connection connection = connect(); Statement s = connection.createStatement()) {
             int version;
             try (ResultSet rs = s.executeQuery("PRAGMA user_version")) { version = rs.getInt(1); }
