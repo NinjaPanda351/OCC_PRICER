@@ -22,12 +22,6 @@
   <Match><Class name="com.cardpricer.gui.panel.BulkPricerPanel$BulkFetchWorker"/><Bug pattern="AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.BulkPricerPanel$BulkFetchWorker"/><Bug pattern="REC_CATCH_EXCEPTION"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.BulkPricerPanel$BulkFetchWorker"/><Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.FileManagerPanel"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.FileManagerPanel"/><Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.FileManagerPanel$13"/><Bug pattern="AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.FileManagerPanel$21"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.FileManagerPanel$7"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.FileManagerPanel$7"/><Bug pattern="REC_CATCH_EXCEPTION"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.InventoryPanel"/><Bug pattern="DLS_DEAD_LOCAL_STORE"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.InventoryPanel"/><Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.TradePanel"/><Bug pattern="DLS_DEAD_LOCAL_STORE"/></Match>
