@@ -39,6 +39,8 @@ public class MainSwingApplication {
     // Main frame parts
     private JFrame frame;
     private JPanel contentArea;          // will hold screens
+    /** One fixed wrapper per lazy screen; panels are put into and taken out of it, so screen order never matters. */
+    private final java.util.Map<String, JPanel> screenSlots = new java.util.HashMap<>();
     private CardLayout cardLayout;       // screen switching
     private JLabel statusLabel;
     private final java.util.Map<String, JToggleButton> navigation = new java.util.LinkedHashMap<>();
@@ -218,12 +220,12 @@ public class MainSwingApplication {
         // Only create home screen initially - others are lazy-loaded
         contentArea.add(createHomeScreen(), SCREEN_HOME);
 
-        // Add placeholder panels for other screens (will be replaced on first access)
-        contentArea.add(new JPanel(), SCREEN_BULK);
-        contentArea.add(new JPanel(), SCREEN_FILES);
-        contentArea.add(new JPanel(), SCREEN_TRADES);
-        contentArea.add(new JPanel(), SCREEN_INVENTORY);
-        contentArea.add(new JPanel(), SCREEN_PREFERENCES);
+        // The other screens start as empty slots and are filled on first access
+        for (String key : new String[] {SCREEN_BULK, SCREEN_FILES, SCREEN_TRADES, SCREEN_INVENTORY, SCREEN_PREFERENCES}) {
+            JPanel slot = new JPanel(new BorderLayout());
+            screenSlots.put(key, slot);
+            contentArea.add(slot, key);
+        }
 
         JPanel workspace = new JPanel(new BorderLayout());
         workspace.add(createWorkspaceHeader(), BorderLayout.NORTH);
@@ -562,91 +564,24 @@ public class MainSwingApplication {
         unloadInactivePanels(screenKey);
 
         // Lazy load panels on first access
-        boolean needsRevalidate = false;
-
         switch (screenKey) {
             case SCREEN_BULK:
-                if (bulkPricerPanel == null) {
-                    bulkPricerPanel = createBulkScreen();
-                    // Remove all components and re-add with real panel
-                    Component[] components = contentArea.getComponents();
-                    for (int i = 0; i < components.length; i++) {
-                        Component comp = components[i];
-                        // Check if this is the bulk screen position (index 1)
-                        if (i == 1) { // SCREEN_BULK is second component
-                            contentArea.remove(comp);
-                            contentArea.add(bulkPricerPanel, SCREEN_BULK, i);
-                            needsRevalidate = true;
-                            break;
-                        }
-                    }
-                }
+                if (bulkPricerPanel == null) fill(SCREEN_BULK, bulkPricerPanel = createBulkScreen());
                 break;
-
             case SCREEN_FILES:
-                if (fileManagerPanel == null) {
-                    fileManagerPanel = createFileManagerScreen();
-                    Component[] components = contentArea.getComponents();
-                    for (int i = 0; i < components.length; i++) {
-                        if (i == 2) { // SCREEN_FILES is third component
-                            contentArea.remove(components[i]);
-                            contentArea.add(fileManagerPanel, SCREEN_FILES, i);
-                            needsRevalidate = true;
-                            break;
-                        }
-                    }
-                }
+                if (fileManagerPanel == null) fill(SCREEN_FILES, fileManagerPanel = createFileManagerScreen());
                 break;
-
             case SCREEN_TRADES:
-                if (tradePanel == null) {
-                    tradePanel = createTradeScreen();
-                    Component[] components = contentArea.getComponents();
-                    for (int i = 0; i < components.length; i++) {
-                        if (i == 3) { // SCREEN_TRADES is fourth component
-                            contentArea.remove(components[i]);
-                            contentArea.add(tradePanel, SCREEN_TRADES, i);
-                            needsRevalidate = true;
-                            break;
-                        }
-                    }
-                }
+                if (tradePanel == null) fill(SCREEN_TRADES, tradePanel = createTradeScreen());
                 break;
-
             case SCREEN_INVENTORY:
-                if (inventoryPanel == null) {
-                    inventoryPanel = createInventoryScreen();
-                    Component[] components = contentArea.getComponents();
-                    for (int i = 0; i < components.length; i++) {
-                        if (i == 4) { // SCREEN_INVENTORY is fifth component
-                            contentArea.remove(components[i]);
-                            contentArea.add(inventoryPanel, SCREEN_INVENTORY, i);
-                            needsRevalidate = true;
-                            break;
-                        }
-                    }
-                }
+                if (inventoryPanel == null) fill(SCREEN_INVENTORY, inventoryPanel = createInventoryScreen());
                 break;
-
             case SCREEN_PREFERENCES:
-                if (preferencesPanel == null) {
-                    preferencesPanel = createPreferencesScreen();
-                    Component[] components = contentArea.getComponents();
-                    for (int i = 0; i < components.length; i++) {
-                        if (i == 5) { // SCREEN_PREFERENCES is sixth component
-                            contentArea.remove(components[i]);
-                            contentArea.add(preferencesPanel, SCREEN_PREFERENCES, i);
-                            needsRevalidate = true;
-                            break;
-                        }
-                    }
-                }
+                if (preferencesPanel == null) fill(SCREEN_PREFERENCES, preferencesPanel = createPreferencesScreen());
                 break;
-        }
-
-        if (needsRevalidate) {
-            contentArea.revalidate();
-            contentArea.repaint();
+            default:
+                break; // the home screen is built up front
         }
 
         cardLayout.show(contentArea, screenKey);
@@ -654,6 +589,21 @@ public class MainSwingApplication {
         JToggleButton active = navigation.get(screenKey);
         if (active != null) active.setSelected(true);
         if (workspaceTitle != null) workspaceTitle.setText("Workspace  /  " + (active == null ? status : active.getClientProperty("navigation.label")));
+    }
+
+    private void fill(String screenKey, JPanel panel) {
+        JPanel slot = screenSlots.get(screenKey);
+        slot.add(panel, BorderLayout.CENTER);
+        slot.revalidate();
+        slot.repaint();
+    }
+
+    private void empty(String screenKey) {
+        screenSlots.get(screenKey).removeAll();
+    }
+
+    private static boolean canUnload(JPanel panel) {
+        return panel != null && (!(panel instanceof ManagedPanel managed) || managed.isSafeToUnload());
     }
 
     /**
@@ -673,51 +623,21 @@ public class MainSwingApplication {
      */
     private void unloadInactivePanels(String activeScreenKey) {
         // File Manager - no state to preserve, but a running deletion keeps it alive
-        if (!SCREEN_FILES.equals(activeScreenKey) && fileManagerPanel != null
-                && (!(fileManagerPanel instanceof ManagedPanel files) || files.isSafeToUnload())) {
-            Component[] components = contentArea.getComponents();
-            for (int i = 0; i < components.length; i++) {
-                if (i == 2) { // SCREEN_FILES position
-                    contentArea.remove(components[i]);
-                    contentArea.add(new JPanel(), SCREEN_FILES, i);
-                    fileManagerPanel = null;
-                    break;
-                }
-            }
+        if (!SCREEN_FILES.equals(activeScreenKey) && canUnload(fileManagerPanel)) {
+            empty(SCREEN_FILES);
+            fileManagerPanel = null;
         }
 
         // Bulk Pricer - only unload if safe (no active fetch worker)
-        if (!SCREEN_BULK.equals(activeScreenKey) && bulkPricerPanel != null) {
-            boolean isSafe = !(bulkPricerPanel instanceof ManagedPanel)
-                    || ((ManagedPanel) bulkPricerPanel).isSafeToUnload();
-            if (isSafe) {
-                Component[] components = contentArea.getComponents();
-                for (int i = 0; i < components.length; i++) {
-                    if (i == 1) { // SCREEN_BULK position
-                        contentArea.remove(components[i]);
-                        contentArea.add(new JPanel(), SCREEN_BULK, i);
-                        bulkPricerPanel = null;
-                        break;
-                    }
-                }
-            }
+        if (!SCREEN_BULK.equals(activeScreenKey) && canUnload(bulkPricerPanel)) {
+            empty(SCREEN_BULK);
+            bulkPricerPanel = null;
         }
 
         // Inventory - only unload if safe (no cards currently loaded)
-        if (!SCREEN_INVENTORY.equals(activeScreenKey) && inventoryPanel != null) {
-            boolean isSafe = !(inventoryPanel instanceof ManagedPanel)
-                    || ((ManagedPanel) inventoryPanel).isSafeToUnload();
-            if (isSafe) {
-                Component[] components = contentArea.getComponents();
-                for (int i = 0; i < components.length; i++) {
-                    if (i == 4) { // SCREEN_INVENTORY position
-                        contentArea.remove(components[i]);
-                        contentArea.add(new JPanel(), SCREEN_INVENTORY, i);
-                        inventoryPanel = null;
-                        break;
-                    }
-                }
-            }
+        if (!SCREEN_INVENTORY.equals(activeScreenKey) && canUnload(inventoryPanel)) {
+            empty(SCREEN_INVENTORY);
+            inventoryPanel = null;
         }
 
         // Trade Panel - NEVER unload (always keep trade data)
