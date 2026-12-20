@@ -1,5 +1,6 @@
 package com.cardpricer.gui.panel;
 
+import com.cardpricer.gui.HelpButton;
 import com.cardpricer.gui.CardImagePopup;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.gui.dialog.CardSearchDialog;
@@ -942,7 +943,7 @@ public class TradePanel extends JPanel {
         undoBtn.addActionListener(e -> undoLastCard());
         JButton vintage = AppTheme.secondaryButton("Vintage codes"); vintage.setToolTipText("Vintage reference (F4)");
         vintage.addActionListener(e -> showVintageReference());
-        JButton help = AppTheme.helpButton();
+        JButton help = HelpButton.create();
         help.setToolTipText("Keyboard shortcuts (F1)"); help.getAccessibleContext().setAccessibleName("Keyboard shortcuts");
         help.addActionListener(e -> ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this), HELP_TITLE, HELP_COLS, HELP_ROWS));
         JButton drafts=AppTheme.secondaryButton("Drafts");

@@ -17,7 +17,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.prefs.Preferences;
 
 /**
  * Owns persistence, defaults, and rate lookup for tiered buy rates and
@@ -25,7 +24,7 @@ import java.util.prefs.Preferences;
  *
  * <p>Rules and bounties are persisted to a local JSON file in the application
  * config directory ({@code buy_rates_local.json}) with no size restrictions.
- * The shared-folder path setting is still stored in {@link java.util.prefs.Preferences}.
+ * The shared-folder path setting is read through {@link AppSettings}.
  *
  * <h3>Lookup algorithm ({@link #computePayout})</h3>
  * <ol>
@@ -47,8 +46,6 @@ public class BuyRateService {
     private static final BigDecimal DEFAULT_CREDIT    = new BigDecimal("0.50");
     private static final BigDecimal DEFAULT_CHECK     = new BigDecimal("0.40");
     private static final BigDecimal DEFAULT_THRESHOLD = BigDecimal.ZERO;
-
-    private static Preferences preferences() { return Preferences.userRoot().node("/com/cardpricer/gui/panel"); }
 
     /** Monotonically increasing counter; incremented each time rules or bounties are saved. */
     private static volatile int saveGeneration = 0;
@@ -83,10 +80,10 @@ public class BuyRateService {
         repository=new RateConfigurationRepository(localConfigFile().toPath());
         try {
             if (repository.read().isEmpty()) {
-                String oldRules=preferences().get("buy.rate.rules", "");
+                String oldRules=AppSettings.legacyBuyRateRules();
                 if (!oldRules.isBlank()) {
                     JSONObject legacy=new JSONObject().put("rules",new JSONArray(oldRules))
-                            .put("bounties",new JSONArray(preferences().get("buy.rate.bounties","[]")));
+                            .put("bounties",new JSONArray(AppSettings.legacyBuyRateBounties()));
                     RateConfigurationRepository.validate(legacy); repository.save("",legacy);
                 }
             }
@@ -176,7 +173,7 @@ public class BuyRateService {
     /** Background revision-checked sync. Publishes snapshots without replacing an open editor. */
     public void pollSharedFolder() {
         if (!sharedEnabled) { syncStatus="saved locally"; return; }
-        String path=preferences().get("shared.trades.folder", "");
+        String path=AppSettings.sharedTradesFolder();
         if (path.isBlank()) { syncStatus="saved locally (no shared folder)"; return; }
         try {
             syncStatus=repository.sync(java.nio.file.Path.of(path).resolve(SHARED_FILE));
@@ -187,7 +184,7 @@ public class BuyRateService {
     }
 
     public RateConfigurationRepository.Review reviewSharedRates() throws IOException {
-        String path = preferences().get("shared.trades.folder", "");
+        String path = AppSettings.sharedTradesFolder();
         if (path.isBlank()) throw new IOException("Set a shared trades folder before reviewing shared rates.");
         return repository.review(java.nio.file.Path.of(path).resolve(SHARED_FILE));
     }
@@ -280,20 +277,32 @@ public class BuyRateService {
     public List<BountyCard> parseBountyCsv(File file) throws IOException {
         List<BountyCard> result=new ArrayList<>();
         boolean preserveSemicolons=false;
-        try (var reader=Files.newBufferedReader(file.toPath(),java.nio.charset.StandardCharsets.UTF_8);
-             var parser=org.apache.commons.csv.CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(true).get().parse(reader)) {
-            for (var row:parser) {
-                if (row.getRecordNumber()==1 && "OCC bounty CSV v2".equals(row.getComment())) preserveSemicolons=true;
-                if (row.getRecordNumber()==1 && row.get(0).trim().equalsIgnoreCase("CARD NAME")) continue;
-                if (row.size()!=3) throw new IOException("Expected three columns at record "+row.getRecordNumber());
-                // Older exports replaced commas with semicolons. Versioned exports preserve punctuation exactly.
-                String name=row.get(0).trim();
-                if (!preserveSemicolons) name=name.replace(';',',');
-                try { result.add(new BountyCard(name,new BigDecimal(row.get(1).trim()).movePointLeft(2),new BigDecimal(row.get(2).trim()).movePointLeft(2))); }
-                catch (IllegalArgumentException e) { throw new IOException("Invalid bounty at record "+row.getRecordNumber(),e); }
+        try (var reader=Files.newBufferedReader(file.toPath(),java.nio.charset.StandardCharsets.UTF_8)) {
+            // Excel's "CSV UTF-8" starts with a byte order mark, which would otherwise become part of the first cell.
+            reader.mark(1);
+            if (reader.read()!='\uFEFF') reader.reset();
+            try (var parser=org.apache.commons.csv.CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(true).get().parse(reader)) {
+                for (var row:parser) {
+                    if (row.getRecordNumber()==1 && isVersionedExport(row.getComment())) preserveSemicolons=true;
+                    if (row.getRecordNumber()==1 && row.get(0).trim().equalsIgnoreCase("CARD NAME")) continue;
+                    if (row.size()!=3) throw new IOException("Expected three columns at record "+row.getRecordNumber());
+                    // Older exports replaced commas with semicolons. Versioned exports preserve punctuation exactly.
+                    String name=row.get(0).trim();
+                    if (!preserveSemicolons) name=name.replace(';',',');
+                    try { result.add(new BountyCard(name,new BigDecimal(row.get(1).trim()).movePointLeft(2),new BigDecimal(row.get(2).trim()).movePointLeft(2))); }
+                    catch (IllegalArgumentException e) { throw new IOException("Invalid bounty at record "+row.getRecordNumber(),e); }
+                }
             }
+        } catch (java.io.UncheckedIOException e) {
+            // The parser reports broken quoting while iterating; callers handle IOException.
+            throw new IOException("Malformed CSV: "+e.getCause().getMessage(),e);
         }
         return result;
+    }
+
+    /** Spreadsheets pad the marker line with commas on re-save, and users add comment lines around it. */
+    private static boolean isVersionedExport(String comment) {
+        return comment!=null && comment.lines().anyMatch(line->line.replaceAll("[,\\s]+$","").equals("OCC bounty CSV v2"));
     }
 
     /** Writes quoted CSV without changing card names; the marker distinguishes it from legacy exports. */

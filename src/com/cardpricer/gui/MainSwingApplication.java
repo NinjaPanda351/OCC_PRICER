@@ -142,11 +142,11 @@ public class MainSwingApplication {
         frame.setVisible(true);
 
         // Kick off background update check (daemon thread — never blocks UI)
-        UpdateCheckService.checkAsync(banner -> {
-            updateBannerSlot.add(banner, BorderLayout.CENTER);
+        UpdateCheckService.checkAsync(update -> SwingUtilities.invokeLater(() -> {
+            updateBannerSlot.add(UpdateBanner.create(update, this::prepareExit), BorderLayout.CENTER);
             updateBannerSlot.revalidate();
             updateBannerSlot.repaint();
-        }, this::prepareExit);
+        }));
 
         // Sync any trade files that failed to copy last session (background, best-effort)
         TradeReceivingExportService.syncMissingToSharedFolder();

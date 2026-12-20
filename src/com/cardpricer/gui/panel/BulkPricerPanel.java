@@ -1,5 +1,6 @@
 package com.cardpricer.gui.panel;
 
+import com.cardpricer.gui.HelpButton;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.model.Card;
 import com.cardpricer.service.CsvExportService;
@@ -109,7 +110,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
     private JPanel createHeaderPanel() {
         JPanel titlePanel = AppTheme.panelHeader("Set pricer", "Price entire sets and prepare your next export.");
 
-        JButton helpBtn = AppTheme.helpButton();
+        JButton helpBtn = HelpButton.create();
         helpBtn.setToolTipText("How to use this screen");
         helpBtn.addActionListener(e ->
                 ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this),

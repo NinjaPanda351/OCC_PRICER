@@ -164,7 +164,7 @@ public final class InventoryStatusSyncService {
         status="POS status: syncing...";
         EXECUTOR.execute(() -> {
             try {
-                String shared=com.cardpricer.gui.panel.PreferencesPanel.getSharedTradesFolder();
+                String shared=AppSettings.sharedTradesFolder();
                 var repository=new TradeRepository(AppDataDirectory.root().toPath().resolve("ledger/trades.sqlite"));
                 var deleted=new TradeDeletionService(repository,AppDataDirectory.trades().toPath(),
                         shared==null || shared.isBlank() ? null : Path.of(shared)).sync();
