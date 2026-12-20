@@ -34,6 +34,8 @@ import java.util.prefs.Preferences;
  */
 public class PreferencesPanel extends JPanel {
 
+    private static final System.Logger LOG = System.getLogger(PreferencesPanel.class.getName());
+
     private static final String   HELP_TITLE = "Preferences — Help";
     private static final String[] HELP_COLS  = {"Setting", "Description"};
     private static final String[][] HELP_ROWS = {
@@ -1231,8 +1233,8 @@ public class PreferencesPanel extends JPanel {
             applier.apply();
         } catch (Exception e) {
             // Fallback to dark theme if the selected theme is not available
-            System.err.println("Failed to apply theme '" + themeName + "': " + e.getMessage());
-            System.err.println("Note: IntelliJ themes require flatlaf-intellij-themes.jar in classpath");
+            LOG.log(System.Logger.Level.WARNING, "Failed to apply theme '" + themeName
+                    + "' (IntelliJ themes require flatlaf-intellij-themes.jar in classpath)", e);
             com.cardpricer.util.MidnightLaf.setup();
         }
         AppTheme.applyFlatLafTweaks();
