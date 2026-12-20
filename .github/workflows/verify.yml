@@ -8,8 +8,9 @@ permissions:
 jobs:
   verify:
     strategy:
+      fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -19,6 +20,7 @@ jobs:
           java-version: '25'
           cache: maven
       - name: Install WiX (builds the MSI)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 5.0.2
@@ -27,3 +29,6 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./build.ps1
+      - name: Verify macOS
+        if: runner.os == 'macOS'
+        run: bash mvnw -B verify

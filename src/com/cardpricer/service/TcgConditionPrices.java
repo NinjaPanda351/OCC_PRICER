@@ -26,6 +26,7 @@ import java.util.function.Function;
  * not arrived yet answers with a reason and starts loading.
  */
 public final class TcgConditionPrices {
+    private static final System.Logger LOG = System.getLogger(TcgConditionPrices.class.getName());
     static final String BASE = "https://openapi.tcgtracking.com/v1/1";
     private static final Duration MAX_AGE = Duration.ofHours(20), RETRY = Duration.ofMinutes(10);
     private static TcgConditionPrices instance;
@@ -132,7 +133,7 @@ public final class TcgConditionPrices {
                 setIdsLoadedAt = Instant.now();
             } catch (Exception | LinkageError failure) {
                 setIdsFailedAt = Instant.now();
-                System.err.println("TCGplayer set list failed: " + failure.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "TCGplayer set list failed", failure);
             } finally { loadingSetIds = false; }
             if (setIds != null) notifyLoaded();
         });
@@ -174,7 +175,7 @@ public final class TcgConditionPrices {
                 sets.put(set, data);
             } catch (Exception | LinkageError failure) {
                 failedAt.put(set, Instant.now());
-                System.err.println("TCGplayer prices for set " + set + " failed: " + failure.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "TCGplayer prices for set " + set + " failed", failure);
             } finally { loading.remove(set); }
             if (sets.containsKey(set)) notifyLoaded();
         });

@@ -28,6 +28,8 @@ import java.awt.event.HierarchyEvent;
  */
 public class BulkPricerPanel extends JPanel implements ManagedPanel {
 
+    private static final System.Logger LOG = System.getLogger(BulkPricerPanel.class.getName());
+
     private static final String   HELP_TITLE = "Set Pricer — Help";
     private static final String[] HELP_COLS  = {"Feature", "Description"};
     private static final String[][] HELP_ROWS = {
@@ -627,7 +629,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
                 } catch (Exception e) {
                     publish("FAILED  " + setCode + " - Failed: " + e.getMessage());
                     failureCount++;
-                    e.printStackTrace();
+                    LOG.log(System.Logger.Level.WARNING, "Price fetch failed for set " + setCode, e);
                 }
             }
 

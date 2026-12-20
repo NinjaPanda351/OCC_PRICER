@@ -15,6 +15,7 @@ import java.io.File;
  * manifest are skipped, so deleting a migrated file does not bring it back.
  */
 public class AppDataDirectory {
+    private static final System.Logger LOG = System.getLogger(AppDataDirectory.class.getName());
 
     private static final String APP_NAME = "OCC_Trade_Pricer";
 
@@ -91,7 +92,10 @@ public class AppDataDirectory {
 
             DataMigration.migrate(oldData.toPath(),newRoot.toPath());
         } catch (Exception failure) {
-            System.err.println("Legacy data migration incomplete; originals retained: "+failure.getMessage());
+            // Legacy trade file names contain customer names, so keep the type and stack but drop the message.
+            Exception redacted = new Exception(failure.getClass().getName());
+            redacted.setStackTrace(failure.getStackTrace());
+            LOG.log(System.Logger.Level.WARNING, "Legacy data migration incomplete; originals retained", redacted);
         }
     }
 }
