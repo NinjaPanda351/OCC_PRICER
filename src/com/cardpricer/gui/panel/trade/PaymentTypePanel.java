@@ -156,7 +156,7 @@ public class PaymentTypePanel extends JPanel {
      * <p>When the Partial radio is selected and the split panel is visible, the
      * credit and check fields are pre-populated with {@code creditSeed} /
      * {@code checkSeed} respectively (the tiered payout amounts computed by
-     * {@link com.cardpricer.service.BuyRateService}).  If either seed is
+     * {@link com.cardpricer.pricing.BuyRateService}).  If either seed is
      * {@code null} the method falls back to an equal-split of the total.
      *
      * @param total      current total market value
@@ -255,7 +255,7 @@ public class PaymentTypePanel extends JPanel {
             if (currentCreditSeed.signum() == 0) return;
             BigDecimal creditPayout = new BigDecimal(creditText);
 
-            BigDecimal checkPayout = com.cardpricer.service.SettlementEngine.remainingCheck(currentCreditSeed, currentCheckSeed, creditPayout);
+            BigDecimal checkPayout = com.cardpricer.pricing.SettlementEngine.remainingCheck(currentCreditSeed, currentCheckSeed, creditPayout);
             partialCheckField.setText(String.format(java.util.Locale.ROOT, "%.2f", checkPayout));
             updatePartialTotal();
         } catch (Exception e) {
@@ -292,8 +292,8 @@ public class PaymentTypePanel extends JPanel {
 
             BigDecimal creditPayout = creditText.isEmpty() ? BigDecimal.ZERO : new BigDecimal(creditText);
             BigDecimal checkPayout  = checkText.isEmpty()  ? BigDecimal.ZERO : new BigDecimal(checkText);
-            new com.cardpricer.service.SettlementEngine().settle(java.util.List.of(
-                    new com.cardpricer.service.SettlementEngine.Line("summary", 1, currentTotal,
+            new com.cardpricer.pricing.SettlementEngine().settle(java.util.List.of(
+                    new com.cardpricer.pricing.SettlementEngine.Line("summary", 1, currentTotal,
                             currentCreditSeed, currentCheckSeed, true)), "partial", creditPayout, checkPayout);
 
             partialTotalLabel.setText(String.format(java.util.Locale.ROOT, "  =  $%.2f total", creditPayout.add(checkPayout)));

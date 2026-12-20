@@ -7,8 +7,8 @@ import com.cardpricer.gui.panel.InventoryPanel;
 import com.cardpricer.gui.panel.ManagedPanel;
 import com.cardpricer.gui.panel.PreferencesPanel;
 import com.cardpricer.gui.panel.TradePanel;
-import com.cardpricer.service.ScryfallCatalogService;
-import com.cardpricer.service.TradeReceivingExportService;
+import com.cardpricer.catalog.ScryfallCatalogService;
+import com.cardpricer.trade.TradeReceivingExportService;
 import com.cardpricer.service.UpdateCheckService;
 import java.util.List;
 import com.cardpricer.util.AppTheme;
@@ -95,8 +95,8 @@ public class MainSwingApplication {
         SwingUtilities.invokeLater(() -> new MainSwingApplication().start());
 
         // 4) Card Kingdom suggestions for unpriced cards; rechecked hourly for long sessions
-        com.cardpricer.service.CardKingdomPrices.shared().refreshInBackground();
-        new javax.swing.Timer(3_600_000, e -> com.cardpricer.service.CardKingdomPrices.shared().refreshInBackground()).start();
+        com.cardpricer.pricing.CardKingdomPrices.shared().refreshInBackground();
+        new javax.swing.Timer(3_600_000, e -> com.cardpricer.pricing.CardKingdomPrices.shared().refreshInBackground()).start();
     }
 
     private void start() {
@@ -152,7 +152,7 @@ public class MainSwingApplication {
 
         // Sync any trade files that failed to copy last session (background, best-effort)
         TradeReceivingExportService.syncMissingToSharedFolder();
-        com.cardpricer.service.InventoryStatusSyncService.start();
+        com.cardpricer.trade.InventoryStatusSyncService.start();
 
         // Auto-load catalog: download if missing/stale (>3 days), otherwise load from disk
         startCatalogAutoLoad();

@@ -24,7 +24,7 @@ public final class AppSettings {
     public static void setSharedTradesFolder(String path) { preferences().put(SHARED_TRADES_FOLDER_KEY, path); }
 
     /** Buy rates saved by versions that kept them in preferences; read once to migrate them. */
-    static String legacyBuyRateRules() { return preferences().get(LEGACY_BUY_RATE_RULES_KEY, ""); }
+    public static String legacyBuyRateRules() { return preferences().get(LEGACY_BUY_RATE_RULES_KEY, ""); }
 
-    static String legacyBuyRateBounties() { return preferences().get(LEGACY_BUY_RATE_BOUNTIES_KEY, "[]"); }
+    public static String legacyBuyRateBounties() { return preferences().get(LEGACY_BUY_RATE_BOUNTIES_KEY, "[]"); }
 }

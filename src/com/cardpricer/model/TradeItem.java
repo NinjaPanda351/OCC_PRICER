@@ -171,7 +171,7 @@ public class TradeItem {
      */
     public String getSetCollectorCode() {
         if ("40K".equalsIgnoreCase(myCard.getSetCode()) && ("S".equals(myFinishType) || "F".equals(myFinishType)))
-            return com.cardpricer.service.StockCodePolicy.code(myCard, Finish.fromCode(myFinishType));
+            return com.cardpricer.pos.StockCodePolicy.code(myCard, Finish.fromCode(myFinishType));
         return myCard.getSetCode() + " " +
                 com.cardpricer.util.CollectorNumberCodes.forEntry(myCard.getSetCode(),myCard.getCollectorNumber()) +
                 myFinishType;

@@ -2,7 +2,7 @@ package com.cardpricer.gui.panel;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.model.TradeItem;
-import com.cardpricer.service.TradeSessionService;
+import com.cardpricer.trade.TradeSessionService;
 import com.cardpricer.util.PosMoneyField;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

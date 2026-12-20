@@ -1,7 +1,7 @@
 package com.cardpricer.gui.panel.trade;
 
 import com.cardpricer.model.Card;
-import com.cardpricer.service.ScryfallApiService;
+import com.cardpricer.catalog.ScryfallApiService;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.SwingUtilities;

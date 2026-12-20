@@ -2,7 +2,7 @@ package com.cardpricer.gui.panel.preferences;
 
 import com.cardpricer.gui.BackgroundOperation;
 import com.cardpricer.model.BuyRateRule;
-import com.cardpricer.service.BuyRateService;
+import com.cardpricer.pricing.BuyRateService;
 import com.cardpricer.util.AppTheme;
 
 import javax.swing.*;

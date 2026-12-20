@@ -1,7 +1,7 @@
 package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
-import com.cardpricer.service.CardImageLoader;
+import com.cardpricer.catalog.CardImageLoader;
 import com.formdev.flatlaf.util.UIScale;
 
 import javax.swing.*;
@@ -45,8 +45,8 @@ final class CardResultsView extends JComponent implements Scrollable {
     private int selected = -1, hover = -1;
     private Listener listener;
     private String condition = "NM";
-    private final com.cardpricer.service.ConditionPricing conditions =
-            com.cardpricer.service.ConditionPricing.standard(new com.cardpricer.service.PricingService());
+    private final com.cardpricer.pricing.ConditionPricing conditions =
+            com.cardpricer.pricing.ConditionPricing.standard(new com.cardpricer.pricing.PricingService());
 
     CardResultsView() {
         setFocusable(true);
@@ -306,12 +306,12 @@ final class CardResultsView extends JComponent implements Scrollable {
     String priceText(Card card) { return prices(card, condition, conditions); }
 
     /** NM is the listed market price; a worn condition is priced as a trade line would be. */
-    static String prices(Card card, String condition, com.cardpricer.service.ConditionPricing conditions) {
+    static String prices(Card card, String condition, com.cardpricer.pricing.ConditionPricing conditions) {
         if ("NM".equals(condition)) return prices(card);
         var text = new StringBuilder();
         boolean flagged = false;
         for (String finish : new String[]{"", "F", "E"}) {
-            if (!com.cardpricer.service.CardSearchService.hasPrice(card, finish)) continue;
+            if (!com.cardpricer.catalog.CardSearchService.hasPrice(card, finish)) continue;
             var market = switch (finish) {
                 case "F" -> card.getFoilPriceAsBigDecimal();
                 case "E" -> card.getEtchedPriceAsBigDecimal();

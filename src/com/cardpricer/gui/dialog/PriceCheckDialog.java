@@ -2,10 +2,10 @@ package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
-import com.cardpricer.service.BuyRateService;
-import com.cardpricer.service.CardRepository;
-import com.cardpricer.service.ScryfallApiService;
-import com.cardpricer.service.ScryfallCatalogService;
+import com.cardpricer.pricing.BuyRateService;
+import com.cardpricer.catalog.CardRepository;
+import com.cardpricer.catalog.ScryfallApiService;
+import com.cardpricer.catalog.ScryfallCatalogService;
 
 import javax.swing.*;
 import java.awt.*;

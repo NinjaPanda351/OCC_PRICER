@@ -5,7 +5,7 @@ import com.cardpricer.util.AppTheme;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.Finish;
-import com.cardpricer.service.ScryfallApiService;
+import com.cardpricer.catalog.ScryfallApiService;
 import com.cardpricer.util.SetList;
 
 import javax.swing.*;
@@ -330,7 +330,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
 
     private void populateTable(List<Card> cards) {
         for (Card card : cards) {
-            com.cardpricer.service.CardKingdomPrices.shared().fill(card);
+            com.cardpricer.pricing.CardKingdomPrices.shared().fill(card);
             String code = card.getSetCode() + " " + com.cardpricer.util.CollectorNumberCodes.forEntry(card.getSetCode(),card.getCollectorNumber());
 
             String normalPrice = card.hasNormalPrice() ? "$" + card.getPrice() : "N/A";
@@ -453,13 +453,13 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             Finish[] finishes={Finish.NORMAL,Finish.FOIL,Finish.ETCHED,Finish.SURGE};
             for (int i=0;i<counts.length;i++) {
                 if (counts[i]<0) throw new IllegalArgumentException("Quantity must be non-negative");
-                if (available[i]) rows.merge(com.cardpricer.service.StockCodePolicy.code(card,finishes[i]),new Row(card,counts[i]),
+                if (available[i]) rows.merge(com.cardpricer.pos.StockCodePolicy.code(card,finishes[i]),new Row(card,counts[i]),
                         (kept,added)->new Row(kept.card(),Math.addExact(kept.quantity(),added.quantity())));
             }
         }
         java.io.StringWriter content=new java.io.StringWriter();
         for (var entry : rows.entrySet())
-            com.cardpricer.service.CsvRows.write(content,entry.getKey(),entry.getValue().card().getName(),
+            com.cardpricer.pos.CsvRows.write(content,entry.getKey(),entry.getValue().card().getName(),
                     entry.getValue().card().getArtist(),"",entry.getValue().quantity());
         java.nio.file.Path file=java.nio.file.Path.of(DATA_DIRECTORY).resolve("inventory_"+setCode+"_"+java.util.UUID.randomUUID()+".csv");
         return new ChangeQtyExport(file,content.toString());

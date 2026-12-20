@@ -2,7 +2,7 @@ package com.cardpricer.gui.panel.files;
 
 import com.cardpricer.gui.BackgroundOperation;
 import com.cardpricer.model.TradeRecord;
-import com.cardpricer.service.ReceiptPrintService;
+import com.cardpricer.trade.ReceiptPrintService;
 import javax.swing.*;
 import java.awt.*;
 import java.io.File;

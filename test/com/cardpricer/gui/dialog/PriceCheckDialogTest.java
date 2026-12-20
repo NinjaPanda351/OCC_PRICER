@@ -2,8 +2,8 @@ package com.cardpricer.gui.dialog;
 
 import com.cardpricer.exception.ScryfallApiException;
 import com.cardpricer.model.Card;
-import com.cardpricer.service.CardRepository;
-import com.cardpricer.service.ScryfallApiService;
+import com.cardpricer.catalog.CardRepository;
+import com.cardpricer.catalog.ScryfallApiService;
 import com.cardpricer.util.CardCodeParser;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;

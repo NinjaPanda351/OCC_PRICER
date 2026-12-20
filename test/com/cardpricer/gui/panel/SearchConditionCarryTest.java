@@ -2,7 +2,7 @@ package com.cardpricer.gui.panel;
 
 import com.cardpricer.gui.panel.trade.TradeTableModel;
 import com.cardpricer.model.Card;
-import com.cardpricer.service.TradeSessionService;
+import com.cardpricer.trade.TradeSessionService;
 import javax.swing.*;
 import org.junit.jupiter.api.Test;
 

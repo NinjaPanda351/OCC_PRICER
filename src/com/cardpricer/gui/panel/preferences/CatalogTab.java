@@ -1,6 +1,6 @@
 package com.cardpricer.gui.panel.preferences;
 
-import com.cardpricer.service.ScryfallCatalogService;
+import com.cardpricer.catalog.ScryfallCatalogService;
 import com.cardpricer.util.AppTheme;
 
 import javax.swing.*;

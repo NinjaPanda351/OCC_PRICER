@@ -1,6 +1,6 @@
 package com.cardpricer.model;
 
-import com.cardpricer.service.ProviderCardMapper;
+import com.cardpricer.catalog.ProviderCardMapper;
 import org.json.JSONObject;
 import java.math.BigDecimal;
 import java.util.UUID;

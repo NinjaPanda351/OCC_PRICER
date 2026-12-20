@@ -21,12 +21,12 @@ class LayeringTest {
 
     @Test
     void nonUiPackagesDoNotReferenceTheGui() throws IOException {
-        assertEquals(List.of(), offenders(GUI, "service", "model", "util", "exception"));
+        assertEquals(List.of(), offenders(GUI, "service", "catalog", "pricing", "pos", "trade", "model", "util", "exception"));
     }
 
     @Test
     void servicesAndModelsDoNotUseSwing() throws IOException {
-        assertEquals(List.of(), offenders(SWING, "service", "model"));
+        assertEquals(List.of(), offenders(SWING, "service", "catalog", "pricing", "pos", "trade", "model"));
     }
 
     @Test

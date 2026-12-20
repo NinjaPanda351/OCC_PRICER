@@ -1,9 +1,9 @@
 package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
-import com.cardpricer.service.ConditionPricing;
-import com.cardpricer.service.PricingService;
-import com.cardpricer.service.TcgConditionPrices;
+import com.cardpricer.pricing.ConditionPricing;
+import com.cardpricer.pricing.PricingService;
+import com.cardpricer.pricing.TcgConditionPrices;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

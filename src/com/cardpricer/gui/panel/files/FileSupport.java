@@ -1,7 +1,7 @@
 package com.cardpricer.gui.panel.files;
 
-import com.cardpricer.service.TradeDeletionService;
-import com.cardpricer.service.TradeHistoryService;
+import com.cardpricer.trade.TradeDeletionService;
+import com.cardpricer.trade.TradeHistoryService;
 import java.io.File;
 import java.nio.file.Path;
 

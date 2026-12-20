@@ -2,7 +2,7 @@ package com.cardpricer.gui.panel.files;
 
 import com.cardpricer.model.TradeRecord;
 import com.cardpricer.service.AppSettings;
-import com.cardpricer.service.TradeHistoryService;
+import com.cardpricer.trade.TradeHistoryService;
 import javax.swing.*;
 import java.awt.*;
 import java.nio.file.Path;
@@ -75,7 +75,7 @@ final class TradeRecordActions {
                 String shared=AppSettings.sharedTradesFolder();
                 var repo=TradeHistoryService.repository(com.cardpricer.util.AppDataDirectory.tradesPath());
                 if (!shared.isBlank()) TradeHistoryService.openForEditing(record,com.cardpricer.util.AppDataDirectory.tradesPath(),shared);
-                return com.cardpricer.service.SharedTradeService.revisionHistory(repo,shared.isBlank() ? null : Path.of(shared),record.tradeId);
+                return com.cardpricer.trade.SharedTradeService.revisionHistory(repo,shared.isBlank() ? null : Path.of(shared),record.tradeId);
             }
             protected void done() {
                 reloadPreview.run();

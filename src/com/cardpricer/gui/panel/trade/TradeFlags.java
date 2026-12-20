@@ -1,8 +1,8 @@
 package com.cardpricer.gui.panel.trade;
 
 import com.cardpricer.model.TradeItem;
-import com.cardpricer.service.ConditionPricing;
-import com.cardpricer.service.PriceEvidence;
+import com.cardpricer.pricing.ConditionPricing;
+import com.cardpricer.pricing.PriceEvidence;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;

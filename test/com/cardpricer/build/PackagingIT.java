@@ -39,7 +39,7 @@ class PackagingIT {
             Class<?> version = Class.forName("com.cardpricer.util.AppVersion", true, loader);
             assertEquals(System.getProperty("project.version"), version.getField("CURRENT").get(null));
             for (String name : new String[]{"com.cardpricer.gui.MainSwingApplication", "com.formdev.flatlaf.FlatLightLaf",
-                    "com.cardpricer.service.CardCsvEncoder", "org.apache.commons.csv.CSVFormat"}) {
+                    "com.cardpricer.pos.CardCsvEncoder", "org.apache.commons.csv.CSVFormat"}) {
                 assertNotNull(Class.forName(name, false, loader));
             }
         }

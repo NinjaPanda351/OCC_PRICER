@@ -11,11 +11,11 @@ import com.cardpricer.gui.panel.trade.TradeSummaryPanel;
 import com.cardpricer.gui.panel.trade.TradeTableView;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.TradeItem;
-import com.cardpricer.service.BuyRateService;
-import com.cardpricer.service.ScryfallApiService;
-import com.cardpricer.service.ScryfallCatalogService;
-import com.cardpricer.service.TradeReceivingExportService;
-import com.cardpricer.service.TradeSessionService;
+import com.cardpricer.pricing.BuyRateService;
+import com.cardpricer.catalog.ScryfallApiService;
+import com.cardpricer.catalog.ScryfallCatalogService;
+import com.cardpricer.trade.TradeReceivingExportService;
+import com.cardpricer.trade.TradeSessionService;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardConstants;
 
@@ -49,7 +49,7 @@ import java.util.List;
  * </ul>
  *
  * <p>{@link TradeCardEntry} takes a typed code to a priced row. Prices are fetched from the Scryfall API, rounded
- * via {@link com.cardpricer.service.PricingService}, and can be exported to a POS CSV file or saved as a plain-text trade receipt.
+ * via {@link com.cardpricer.pricing.PricingService}, and can be exported to a POS CSV file or saved as a plain-text trade receipt.
  * Keyboard shortcuts: {@code Ctrl+F}/{@code F2} = search by name, {@code Numpad +} = duplicate row,
  * {@code Ctrl+Z} = undo last add, {@code F1} = shortcut help.
  */
@@ -154,7 +154,7 @@ public class TradePanel extends JPanel {
         this.apiService = new ScryfallApiService();
         entryPresenter=new com.cardpricer.gui.panel.trade.TradeEntryPresenter(ScryfallCatalogService.getInstance(),apiService);
         // Rows priced by percentage while TCGplayer's prices were still downloading are re-priced when they arrive.
-        com.cardpricer.service.TcgConditionPrices.shared().onLoaded(() -> SwingUtilities.invokeLater(() -> {
+        com.cardpricer.pricing.TcgConditionPrices.shared().onLoaded(() -> SwingUtilities.invokeLater(() -> {
             if (tableModel != null && tableModel.requoteFlagged()) refreshSummary();
         }));
 
@@ -897,7 +897,7 @@ public class TradePanel extends JPanel {
     }
 
     private java.util.List<com.cardpricer.gui.panel.trade.TradeFlags.Flag> scanFlagged() {
-        return com.cardpricer.gui.panel.trade.TradeFlags.scan(tableModel, com.cardpricer.service.CardKingdomPrices.shared()::retail);
+        return com.cardpricer.gui.panel.trade.TradeFlags.scan(tableModel, com.cardpricer.pricing.CardKingdomPrices.shared()::retail);
     }
 
     private void updateFlagged() {
@@ -1029,7 +1029,7 @@ public class TradePanel extends JPanel {
         new com.cardpricer.gui.panel.trade.TradeFinalizationPresenter().approve(getParentWindow(),draft,ledgerPath(),
                 com.cardpricer.util.AppDataDirectory.trades().toPath(),editingRevision,pending -> {
             lastSavedTxtPath=com.cardpricer.util.AppDataDirectory.trades().toPath().resolve(
-                    com.cardpricer.service.TradeApplicationService.outputPrefix(draft,correction)+".txt").toString();
+                    com.cardpricer.trade.TradeApplicationService.outputPrefix(draft,correction)+".txt").toString();
             clearTradeState();TradeReceivingExportService.syncMissingToSharedFolder();
             String message=pending==0 ? "Trade saved. Output files are ready."
                     : "Trade saved; export pending. Use Retry exports without another payment.";
@@ -1096,7 +1096,7 @@ public class TradePanel extends JPanel {
     private void retryPendingExports() {
         new SwingWorker<Integer, Void>() {
             @Override protected Integer doInBackground() throws Exception {
-                return new com.cardpricer.service.TradeRepository(ledgerPath())
+                return new com.cardpricer.trade.TradeRepository(ledgerPath())
                         .retryOutputs(com.cardpricer.util.AppDataDirectory.trades().toPath());
             }
             @Override protected void done() {
@@ -1308,7 +1308,7 @@ public class TradePanel extends JPanel {
         return !cardTable.isEditing() || cardTable.getCellEditor().stopCellEditing();
     }
 
-    private void resumeDraft(com.cardpricer.service.TradeRepository.RecoveryDraft recovery) {
+    private void resumeDraft(com.cardpricer.trade.TradeRepository.RecoveryDraft recovery) {
         resetTradeState(false);
         editingRevision=recovery.editingRevision();
         restoreDraft(recovery.draft());

@@ -1,7 +1,7 @@
 package com.cardpricer.gui.dialog;
 
-import com.cardpricer.service.BuyRateService;
-import com.cardpricer.service.RateConfigurationRepository;
+import com.cardpricer.pricing.BuyRateService;
+import com.cardpricer.pricing.RateConfigurationRepository;
 import com.cardpricer.service.TaskCoordinator;
 import org.json.JSONObject;
 import javax.swing.*;
