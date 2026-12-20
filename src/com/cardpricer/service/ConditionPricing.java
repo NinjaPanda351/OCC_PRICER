@@ -61,7 +61,8 @@ public final class ConditionPricing {
         String problem = found.problem();
         int listings = found.found() ? found.sku().listings() : 0;
         if (found.found() && (listings == TcgConditionPrices.UNKNOWN || listings >= MIN_LISTINGS)) {
-            BigDecimal real = pricing.applyPricingRules(found.sku().market(), card.getRarity());
+            // Rarity minimums are for near mint only; "common" rounds the same way and keeps just the 10c floor.
+            BigDecimal real = pricing.applyPricingRules(found.sku().market(), "common");
             boolean held = real.compareTo(ceiling) > 0;
             return new Quote(real.min(ceiling), Basis.TCGPLAYER, "TCGplayer " + condition + " market $" + found.sku().market().toPlainString()
                     + (listings == TcgConditionPrices.UNKNOWN ? " (listing count not reported)" : " (" + listings + " listings)") + (held ? ", held to the better condition's price" : ""));
