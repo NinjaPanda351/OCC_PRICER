@@ -7,7 +7,7 @@ public final class TaskCoordinator {
             new ArrayBlockingQueue<>(128), r -> { Thread t=new Thread(r,"application-io"); t.setDaemon(true); return t; },
             new ThreadPoolExecutor.AbortPolicy());
     public static Future<?> submit(Runnable operation) { return IO.submit(operation); }
-    public static void execute(javax.swing.SwingWorker<?,?> worker) {
+    public static void execute(RunnableFuture<?> worker) {
         IO.getQueue().removeIf(task -> task instanceof Future<?> future && future.isCancelled());
         IO.execute(worker);
     }

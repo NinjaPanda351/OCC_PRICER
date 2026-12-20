@@ -17,7 +17,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.prefs.Preferences;
 
 /**
  * Owns persistence, defaults, and rate lookup for tiered buy rates and
@@ -25,7 +24,7 @@ import java.util.prefs.Preferences;
  *
  * <p>Rules and bounties are persisted to a local JSON file in the application
  * config directory ({@code buy_rates_local.json}) with no size restrictions.
- * The shared-folder path setting is still stored in {@link java.util.prefs.Preferences}.
+ * The shared-folder path setting is read through {@link AppSettings}.
  *
  * <h3>Lookup algorithm ({@link #computePayout})</h3>
  * <ol>
@@ -47,8 +46,6 @@ public class BuyRateService {
     private static final BigDecimal DEFAULT_CREDIT    = new BigDecimal("0.50");
     private static final BigDecimal DEFAULT_CHECK     = new BigDecimal("0.40");
     private static final BigDecimal DEFAULT_THRESHOLD = BigDecimal.ZERO;
-
-    private static Preferences preferences() { return Preferences.userRoot().node("/com/cardpricer/gui/panel"); }
 
     /** Monotonically increasing counter; incremented each time rules or bounties are saved. */
     private static volatile int saveGeneration = 0;
@@ -83,10 +80,10 @@ public class BuyRateService {
         repository=new RateConfigurationRepository(localConfigFile().toPath());
         try {
             if (repository.read().isEmpty()) {
-                String oldRules=preferences().get("buy.rate.rules", "");
+                String oldRules=AppSettings.legacyBuyRateRules();
                 if (!oldRules.isBlank()) {
                     JSONObject legacy=new JSONObject().put("rules",new JSONArray(oldRules))
-                            .put("bounties",new JSONArray(preferences().get("buy.rate.bounties","[]")));
+                            .put("bounties",new JSONArray(AppSettings.legacyBuyRateBounties()));
                     RateConfigurationRepository.validate(legacy); repository.save("",legacy);
                 }
             }
@@ -176,7 +173,7 @@ public class BuyRateService {
     /** Background revision-checked sync. Publishes snapshots without replacing an open editor. */
     public void pollSharedFolder() {
         if (!sharedEnabled) { syncStatus="saved locally"; return; }
-        String path=preferences().get("shared.trades.folder", "");
+        String path=AppSettings.sharedTradesFolder();
         if (path.isBlank()) { syncStatus="saved locally (no shared folder)"; return; }
         try {
             syncStatus=repository.sync(java.nio.file.Path.of(path).resolve(SHARED_FILE));
@@ -187,7 +184,7 @@ public class BuyRateService {
     }
 
     public RateConfigurationRepository.Review reviewSharedRates() throws IOException {
-        String path = preferences().get("shared.trades.folder", "");
+        String path = AppSettings.sharedTradesFolder();
         if (path.isBlank()) throw new IOException("Set a shared trades folder before reviewing shared rates.");
         return repository.review(java.nio.file.Path.of(path).resolve(SHARED_FILE));
     }

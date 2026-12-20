@@ -9,6 +9,7 @@
   <Match><Class name="com.cardpricer.gui.MainSwingApplication$5"/><Bug pattern="REC_CATCH_EXCEPTION"/></Match>
   <Match><Class name="com.cardpricer.gui.MainSwingApplication$6"/><Bug pattern="REC_CATCH_EXCEPTION"/></Match>
   <Match><Class name="com.cardpricer.gui.ResponsiveTableScroll"/><Bug pattern="EI_EXPOSE_REP2"/></Match>
+  <Match><Class name="com.cardpricer.gui.UpdateBanner$1"/><Bug pattern="DM_EXIT"/></Match>
   <Match><Class name="com.cardpricer.gui.dialog.CardResultsView"/><Bug pattern="DLS_DEAD_LOCAL_STORE"/></Match>
   <Match><Class name="com.cardpricer.gui.dialog.CardSearchDialog"/><Bug pattern="CT_CONSTRUCTOR_THROW"/></Match>
   <Match><Class name="com.cardpricer.gui.dialog.CardSearchDialog"/><Bug pattern="EI_EXPOSE_REP"/></Match>
@@ -86,7 +87,6 @@
   <Match><Class name="com.cardpricer.service.TradeSessionService$SavedSession"/><Bug pattern="EI_EXPOSE_REP"/></Match>
   <Match><Class name="com.cardpricer.service.TradeSessionService$SavedSession"/><Bug pattern="EI_EXPOSE_REP2"/></Match>
   <Match><Class name="com.cardpricer.service.UnicodePdfText"/><Bug pattern="SF_SWITCH_NO_DEFAULT"/></Match>
-  <Match><Class name="com.cardpricer.service.UpdateCheckService$1"/><Bug pattern="DM_EXIT"/></Match>
   <Match><Class name="com.cardpricer.service.UpdateInstaller"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
   <Match><Class name="com.cardpricer.util.AppDataDirectory"/><Bug pattern="RV_RETURN_VALUE_IGNORED_BAD_PRACTICE"/></Match>
   <Match><Class name="com.cardpricer.util.AtomicFiles"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>

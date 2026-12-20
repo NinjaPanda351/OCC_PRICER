@@ -1,6 +1,5 @@
 package com.cardpricer.service;
 
-import com.cardpricer.gui.panel.PreferencesPanel;
 import com.cardpricer.model.TradeRecord;
 
 import java.io.File;
@@ -39,7 +38,7 @@ public class TradeHistoryService {
      * @param localDirectory  path to the local trades directory (e.g. "data/trades")
      */
     public static List<TradeRecord> loadAll(String localDirectory) {
-        return loadAll(localDirectory,PreferencesPanel.getSharedTradesFolder());
+        return loadAll(localDirectory,AppSettings.sharedTradesFolder());
     }
 
     static List<TradeRecord> loadAll(String localDirectory, String sharedPath) {
