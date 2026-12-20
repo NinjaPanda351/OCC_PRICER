@@ -218,6 +218,8 @@ public final class TradeCardEntry {
             if (selectedFinish != null && !selectedFinish.isEmpty()) {
                 code += selectedFinish;
             }
+            // Any earlier preview belongs to another code: retyping it must look it up, not add this card
+            lastPreviewCode = null;
             host.typeCode(code);
             host.chooseCondition(condition);
             conditionCode = code;
@@ -300,6 +302,12 @@ public final class TradeCardEntry {
         }
     }
 
+    /** The person gave no usable price: the entry goes back for correction, if its trade is still open. */
+    private void abandon(Entry entry) {
+        if (entry.generation() == host.draftGeneration()) restoreInput(entry);
+        else entryDone();
+    }
+
     /** Resets the preview line after an entry, leaving alone whatever is being typed now. */
     public void entryDone() {
         if (host.codeText().isBlank()) clearPreview();
@@ -309,9 +317,14 @@ public final class TradeCardEntry {
     // Prices
     // -------------------------------------------------------------------------
 
+    /** Asks for a price by title and message; replaced by tests, which cannot answer a dialog. */
+    java.util.function.BiFunction<String, String, BigDecimal> priceDialog = (title, message) ->
+            PriceInputDialog.show(host().window(), title, message, host().guardDialogs());
+    private Host host() { return host; }
+
     /** @return the entered price, or {@code null} if the person cancelled */
     private BigDecimal showPriceInputDialog(String title, String message) {
-        return PriceInputDialog.show(host.window(), title, message, host.guardDialogs());
+        return priceDialog.apply(title, message);
     }
 
     /** Asks for the price of an imported or price-checked card, or for a finish chosen in the table. */
@@ -333,18 +346,18 @@ public final class TradeCardEntry {
                 PriceInputDialog.notFoundMessage(parsed));
 
         if (price == null) {
-            entryDone();
+            abandon(entry);
             return;
         }
 
         if (price.compareTo(BigDecimal.ZERO) <= 0) {
+            abandon(entry);
             warnInvalidPrice();
-            entryDone();
             return;
         }
         if (entry.generation() != host.draftGeneration()) return;
 
-        addMiscLine("Misc Magic Card", price);
+        addMiscLine("Misc Magic Card", price, entry.finish());
         entryDone();
     }
 
@@ -358,13 +371,13 @@ public final class TradeCardEntry {
                         CardKingdomPrices.shared().suggestion(card, entry.finish())));
 
         if (price == null) {
-            entryDone();
+            abandon(entry);
             return;
         }
 
         if (price.compareTo(BigDecimal.ZERO) <= 0) {
+            abandon(entry);
             warnInvalidPrice();
-            entryDone();
             return;
         }
 
@@ -406,7 +419,7 @@ public final class TradeCardEntry {
             return;
         }
 
-        addMiscLine(cardName, price);
+        addMiscLine(cardName, price, "");
         clearField();
     }
 
@@ -417,15 +430,18 @@ public final class TradeCardEntry {
     }
 
     /** Adds a card known only by the name and price typed for it. */
-    private void addMiscLine(String name, BigDecimal price) {
+    private void addMiscLine(String name, BigDecimal price, String finish) {
         Card miscCard = new Card();
         miscCard.setName(name);
         miscCard.setSetCode("MISC");
         miscCard.setCollectorNumber("1");
         miscCard.setRarity("common");
-        miscCard.setPrice(price.toString());
+        String type = finish == null ? "" : finish;
+        if ("E".equals(type)) miscCard.setEtchedPrice(price.toString());
+        else if (!type.isEmpty()) miscCard.setFoilPrice(price.toString());
+        else miscCard.setPrice(price.toString());
 
-        host.cardLine(new TradeItem(miscCard, false, 1), price);
+        host.cardLine(new TradeItem(miscCard, !type.isEmpty(), 1, type), price);
     }
 
     /** @return {@code false} if a price or confirmation was declined, so nothing was added */
