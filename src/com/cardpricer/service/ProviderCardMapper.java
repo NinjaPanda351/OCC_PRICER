@@ -8,13 +8,13 @@ import org.json.JSONObject;
 public final class ProviderCardMapper {
     private ProviderCardMapper() {}
     public static Card fromJson(JSONObject json) {
-        Card card = new Card(json.getString("name"), json.getString("set").toUpperCase(java.util.Locale.ROOT),
+        Card card = new Card(json.getString("name"), shared(json.getString("set").toUpperCase(java.util.Locale.ROOT)),
                 json.getString("collector_number"));
         card.setProviderId(json.optString("id", ""));
-        card.setPriceObservedAt(json.optString("price_observed_at","unknown"));
-        card.setLanguage(json.optString("lang", "en"));
-        card.setRarity(json.optString("rarity", "unknown"));
-        card.setArtist(json.optString("artist", ""));
+        card.setPriceObservedAt(shared(json.optString("price_observed_at","unknown")));
+        card.setLanguage(shared(json.optString("lang", "en")));
+        card.setRarity(shared(json.optString("rarity", "unknown")));
+        card.setArtist(shared(json.optString("artist", "")));
         JSONObject prices = json.optJSONObject("prices");
         if (prices != null) {
             card.setPrice(prices.optString("usd", null));
@@ -23,11 +23,11 @@ public final class ProviderCardMapper {
         }
         card.setReserved(json.optBoolean("reserved", false));
         JSONArray effects = json.optJSONArray("frame_effects");
-        if (effects != null) card.setFrameEffects(effects.toList().stream().map(Object::toString).toList());
+        if (effects != null) card.setFrameEffects(strings(effects));
         JSONArray finishes = json.optJSONArray("finishes");
-        if (finishes != null) card.setFinishes(finishes.toList().stream().map(Object::toString).toList());
+        if (finishes != null) card.setFinishes(strings(finishes));
         JSONArray promoTypes = json.optJSONArray("promo_types");
-        if (promoTypes != null) card.setPromoTypes(promoTypes.toList().stream().map(Object::toString).toList());
+        if (promoTypes != null) card.setPromoTypes(strings(promoTypes));
         JSONObject images = json.optJSONObject("image_uris");
         JSONArray faces = json.optJSONArray("card_faces");
         if (faces != null && !faces.isEmpty()) {
@@ -43,8 +43,19 @@ public final class ProviderCardMapper {
                 json.isNull("tcgplayer_etched_id") ? "" : json.get("tcgplayer_etched_id").toString());
         return card;
     }
-    /** Shared strings: every printing of a card has the same rules text. */
-    private static final java.util.Map<String,String> TEXTS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Printings repeat the same text, artist, set and finishes, so the catalog keeps one copy of each. */
+    private static final java.util.Map<Object,Object> SHARED = new java.util.concurrent.ConcurrentHashMap<>();
+    @SuppressWarnings("unchecked")
+    private static <T> T shared(T value) {
+        if (SHARED.size() > 200_000) return value;
+        Object first = SHARED.putIfAbsent(value, value);
+        return first == null ? value : (T) first;
+    }
+    private static java.util.List<String> strings(JSONArray array) {
+        var values = new String[array.length()];
+        for (int i = 0; i < values.length; i++) values[i] = array.get(i).toString();
+        return shared(java.util.List.of(values));
+    }
     private static String searchText(JSONObject json) {
         String text = json.optString("search_text", null);
         if (text == null) {
@@ -61,10 +72,7 @@ public final class ProviderCardMapper {
             }
             text = parts.toString().replaceAll("\\s+", " ").trim();
         }
-        if (text.isEmpty()) return "";
-        if (TEXTS.size() > 120_000) return text;
-        String shared = TEXTS.putIfAbsent(text, text);
-        return shared == null ? text : shared;
+        return shared(text);
     }
     public static JSONObject toJson(Card card) { return toJson(card, false); }
     /** The catalog cache also keeps the searchable rules text; trade files and drafts do not. */

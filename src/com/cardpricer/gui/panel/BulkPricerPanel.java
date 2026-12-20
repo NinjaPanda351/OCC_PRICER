@@ -8,7 +8,6 @@ import com.cardpricer.service.SetCatalogService;
 import com.cardpricer.service.TaskCoordinator;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardConstants;
-import com.cardpricer.util.SetList;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;

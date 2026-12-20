@@ -2,7 +2,6 @@ package com.cardpricer.service;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.model.CardEntry;
-import com.cardpricer.model.OrderItem;
 import com.cardpricer.model.TradeItem;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVRecord;
@@ -88,8 +87,7 @@ class CsvExportTest {
         Locale previous = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag(locale));
-            List<String> published = new ArrayList<>();
-            var service = new TradeReceivingExportService(directory, published::add);
+            var service = new PosExport(directory);
             Card card = card("Éowyn, \"Shieldmaiden\"\r\nSecond line", "Artist");
             String filename = service.exportToPOSFormat(List.of(new TradeItem(card, false)), "Trader", "Customer",
                     List.of(new BigDecimal("100.25")), List.of(3), "credit");
@@ -100,33 +98,9 @@ class CsvExportTest {
                     "50.13", "", "", "150.39", "TAX", "100.25"), rows.get(1).toList());
             assertEquals("COST", rows.getFirst().get(13));
             assertEquals("EXTENDED COST", rows.getFirst().get(16));
-            assertEquals(List.of(filename), published);
-
-            StringWriter invoice = new StringWriter();
-            CsvExportService.writeInvoice(invoice, List.of(new OrderItem(card, false, 2)));
-            var invoiceRows = parse(invoice.toString());
-            assertTrue(invoiceRows.stream().allMatch(row -> row.size() == 6));
-            assertEquals("12.34", invoiceRows.get(1).get(4));
-            assertEquals(List.of("TOTAL", "", "", "2", "", "24.68"), invoiceRows.get(2).toList());
-
-            CardEntry entry = new CardEntry(card, false);
-            assertEquals("12.00", parse(entry.toImportUtilityRow()).getFirst().get(7));
-            assertEquals("12.00", parse(entry.toItemWizardRow()).getFirst().get(8));
         } finally {
             Locale.setDefault(previous);
         }
-    }
-
-    @Test
-    void inventoryPreservesPunctuationAndExcludesMisc() throws Exception {
-        Card card = card("Name, \"quotes\"\n日本語", "Artist, \"quoted\"");
-        Card misc = new Card("Miscellaneous", "MISC", "1");
-        var service = new TradeReceivingExportService(directory, ignored -> fail("Inventory must not publish a trade"));
-        String path = service.exportToInventoryFormat(List.of(new TradeItem(card, false), new TradeItem(misc, false)),
-                List.of("NM", "NM"), List.of(4, 2));
-        var rows = parse(Files.readString(Path.of(path)));
-        assertEquals(1, rows.size());
-        assertEquals(List.of("TST 12", card.getName(), card.getArtist(), "", "4"), rows.getFirst().toList());
     }
 
     @ParameterizedTest
@@ -186,7 +160,7 @@ class CsvExportTest {
         Card card=card("Example card","Artist");card.setSetCode(set);card.setCollectorNumber(number);
         var item=new TradeItem(card,!finish.isEmpty(),2,finish);
         var identity=item.getCard().identity();var originalPrice=item.getUnitPrice();
-        var service=new TradeReceivingExportService(directory,ignored -> {});
+        var service=new PosExport(directory);
         String received=service.exportToPOSFormat(List.of(item),"Trader","Customer",
                 List.of(new BigDecimal("12.34")),List.of(2),"credit");
         var row=parse(Files.readString(Path.of(received))).get(1);
@@ -194,9 +168,6 @@ class CsvExportTest {
         assertEquals("6.17",row.get(13));assertEquals("12.34",row.get(16));assertEquals("12.34",row.get(18));
         if (code.endsWith("F")) assertEquals("Example card (Foil)",row.get(7));
         if (finish.equals("S")) assertEquals("Example card (Surge Foil)",row.get(7));
-        String inventory=service.exportToInventoryFormat(List.of(item),List.of("NM"),List.of(2));
-        assertEquals(List.of(code,"Example card","Artist","","2"),
-                parse(Files.readString(Path.of(inventory))).getFirst().toList());
         assertEquals(identity,item.getCard().identity());assertEquals(finish,item.getFinishType());
         assertEquals(originalPrice,item.getUnitPrice());
     }
@@ -206,17 +177,13 @@ class CsvExportTest {
         Card prerelease=promo.copy();prerelease.setCollectorNumber("210s");prerelease.setProviderId("prerelease");
         Card base=promo.copy();base.setSetCode("EOE");base.setCollectorNumber("210");base.setProviderId("base");
         var items=List.of(new TradeItem(promo,false),new TradeItem(base,true),new TradeItem(prerelease,true));
-        var service=new TradeReceivingExportService(directory,ignored -> {});
+        var service=new PosExport(directory);
         String received=service.exportToPOSFormat(items,"Trader","Customer",
                 List.of(new BigDecimal("1.50"),new BigDecimal("2.00"),new BigDecimal("2.50")),List.of(2,3,4),"credit");
         var rows=parse(Files.readString(Path.of(received)));
         assertEquals(4,rows.size());
         assertTrue(rows.subList(1,4).stream().allMatch(row -> row.get(4).equals("EOE 210F")));
         assertEquals(List.of("1.50","3.00","5.00"),rows.subList(1,4).stream().map(row -> row.get(16)).toList());
-        String inventory=service.exportToInventoryFormat(items,List.of("NM","NM","LP"),List.of(2,3,4));
-        var inventoryRows=parse(Files.readString(Path.of(inventory)));
-        assertEquals(1,inventoryRows.size());assertEquals("EOE 210F",inventoryRows.getFirst().get(0));
-        assertEquals("9",inventoryRows.getFirst().get(4));
     }
 
     @Test void priceFilesDropStarsWithoutOverwritingPlainPrices() {
@@ -243,11 +210,10 @@ class CsvExportTest {
         Card promo=card("Example card","Artist");promo.setSetCode("PEOE");promo.setCollectorNumber("210p");
         Card base=promo.copy();base.setSetCode("EOE");base.setCollectorNumber("210");base.setProviderId("base");
         Card other=base.copy();other.setProviderId("different-printing");
-        var service=new TradeReceivingExportService(directory,ignored -> fail("Must not publish a conflicting export"));
+        var service=new PosExport(directory);
         var items=List.of(new TradeItem(promo,true),new TradeItem(base,true),new TradeItem(other,true));
         assertThrows(IllegalArgumentException.class,()->service.exportToPOSFormat(items,"Trader","Customer",
                 List.of(BigDecimal.TEN,BigDecimal.TEN,BigDecimal.TEN),List.of(1,1,1),"credit"));
-        assertThrows(IllegalArgumentException.class,()->service.exportToInventoryFormat(items,List.of("NM","NM","NM"),List.of(1,1,1)));
         other.setName("Different card");
         var differentNames=List.of(new TradeItem(promo,true),new TradeItem(other,true));
         assertThrows(IllegalArgumentException.class,()->service.exportToPOSFormat(differentNames,"Trader","Customer",
@@ -259,7 +225,7 @@ class CsvExportTest {
     void listAndOriginalPrintingsCanShareStockWithoutLosingQuantitiesOrCosts(String finish) throws Exception {
         Card original=card("Example card","Artist");original.setSetCode("C17");original.setCollectorNumber("149");original.setProviderId("original");
         Card listed=original.copy();listed.setSetCode("PLST");listed.setCollectorNumber("C17-149");listed.setProviderId("listed");
-        var service=new TradeReceivingExportService(directory,ignored -> {});
+        var service=new PosExport(directory);
         for (var cards : List.of(List.of(original,listed),List.of(listed,original))) {
             var items=cards.stream().map(card -> new TradeItem(card,!finish.isEmpty(),1,finish)).toList();
             var identities=items.stream().map(item -> item.getCard().identity()).toList();
@@ -272,10 +238,6 @@ class CsvExportTest {
             assertEquals(List.of("2","3"),rows.subList(1,3).stream().map(row -> row.get(9)).toList());
             assertEquals(List.of("1.50","3.75"),rows.subList(1,3).stream().map(row -> row.get(16)).toList());
             assertEquals(List.of("1.50","2.50"),rows.subList(1,3).stream().map(row -> row.get(18)).toList());
-            String inventory=service.exportToInventoryFormat(items,List.of("NM","LP"),List.of(2,3));
-            var inventoryRows=parse(Files.readString(Path.of(inventory)));
-            assertEquals(1,inventoryRows.size());
-            assertEquals(List.of("C17 149"+finish,"Example card","Artist","","5"),inventoryRows.getFirst().toList());
             assertEquals(identities,items.stream().map(item -> item.getCard().identity()).toList());
             assertEquals(prices,items.stream().map(TradeItem::getUnitPrice).toList());
         }
@@ -301,13 +263,11 @@ class CsvExportTest {
         }
         items.add(new TradeItem(listed,false));
         items.add(new TradeItem(original,conflict.equals("finish")));
-        var service=new TradeReceivingExportService(directory,ignored -> fail("Must not publish a conflicting export"));
+        var service=new PosExport(directory);
         var quantities=items.stream().map(item -> 1).toList();
         var error=assertThrows(IllegalArgumentException.class,()->service.exportToPOSFormat(items,"Trader","Customer",
                 items.stream().map(item -> BigDecimal.TEN).toList(),quantities,"credit"));
         assertTrue(error.getMessage().contains("POS mapping merges different printings: C17 149"));
-        assertThrows(IllegalArgumentException.class,()->service.exportToInventoryFormat(items,
-                items.stream().map(item -> "NM").toList(),quantities));
     }
 
     @ParameterizedTest
@@ -315,7 +275,7 @@ class CsvExportTest {
     void tradeNamesUsePosCommaSubstituteWithoutRequiringQuotedFields(boolean foil) throws Exception {
         String originalName="Koma, World-Eater, Test";
         Card card=card(originalName,"Artist");
-        var service=new TradeReceivingExportService(directory,ignored -> {});
+        var service=new PosExport(directory);
         var item=new TradeItem(card,foil);
         String filename=service.exportToPOSFormat(List.of(item),"Trader","Customer",
                 List.of(new BigDecimal("12.34")),List.of(2),"credit");
@@ -333,17 +293,6 @@ class CsvExportTest {
     }
 
     @Test
-    void invoiceFileHasSixColumnsAndTotalsInTheRightPositions() throws Exception {
-        Card card = card("Name, \"quoted\"", "Artist");
-        new CsvExportService(directory).exportInvoiceToCsv(List.of(new OrderItem(card, false, 2), new OrderItem(card, true, 3)), "invoice.csv");
-        var rows = parse(Files.readString(directory.resolve("invoice.csv")));
-        assertEquals(4, rows.size());
-        assertTrue(rows.stream().allMatch(row -> row.size() == 6));
-        assertEquals(card.getName(), rows.get(1).get(1));
-        assertEquals(List.of("TOTAL", "", "", "5", "", "84.68"), rows.getLast().toList());
-    }
-
-    @Test
     void writeFailuresPropagateAndPreventPublishing() throws Exception {
         Writer failing = new Writer() {
             public void write(char[] value, int offset, int count) throws IOException { throw new IOException("Disk full"); }
@@ -354,19 +303,12 @@ class CsvExportTest {
         for (var format : CsvExportService.ExportFormat.values()) {
             assertThrows(IOException.class, () -> CardCsvEncoder.write(failing, List.of(new CardEntry(card, false)), format));
         }
-        assertThrows(IOException.class, () -> CsvExportService.writeInvoice(failing, List.of(new OrderItem(card, false))));
         Path fileInsteadOfDirectory = Files.writeString(directory.resolve("blocked"), "not a directory");
-        var service = new TradeReceivingExportService(fileInsteadOfDirectory, ignored -> fail("Must not publish a failed export"));
+        var service = new PosExport(fileInsteadOfDirectory);
         assertThrows(IOException.class, () -> service.exportToPOSFormat(List.of(new TradeItem(card, false)), "Trader", "Customer",
                 List.of(BigDecimal.TEN), List.of(1), "credit"));
         assertThrows(IOException.class, () -> new CsvExportService(fileInsteadOfDirectory)
                 .exportCardsToCsv(List.of(card), "blocked.csv"));
-    }
-
-    @Test
-    void zeroQuantityDoesNotRequireAPriceAndNullArtistIsEmpty() throws Exception {
-        CardEntry entry = new CardEntry("TST 12", "Name", null, null, null);
-        assertEquals(List.of("TST 12", "Name", "", "", "0"), parse(entry.toZeroOutItems()).getFirst().toList());
     }
 
     @Test

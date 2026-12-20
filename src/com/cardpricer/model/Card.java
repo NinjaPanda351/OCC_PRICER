@@ -361,26 +361,6 @@ public class Card {
         return myFrameEffects != null && !myFrameEffects.isEmpty();
     }
 
-    /** Returns {@code true} if this card has the "showcase" frame effect. */
-    public boolean isShowcase() {
-        return myFrameEffects != null && myFrameEffects.contains("showcase");
-    }
-
-    /** Returns {@code true} if this card has the "extendedart" frame effect. */
-    public boolean isExtendedArt() {
-        return myFrameEffects != null && myFrameEffects.contains("extendedart");
-    }
-
-    /** Returns {@code true} if this card has the "borderless" frame effect. */
-    public boolean isBorderless() {
-        return myFrameEffects != null && myFrameEffects.contains("borderless");
-    }
-
-    /** Returns {@code true} if this card has the "etched" frame effect. */
-    public boolean isEtched() {
-        return myFrameEffects != null && myFrameEffects.contains("etched");
-    }
-
     /**
      * Returns the first (primary) frame effect string, or {@code null} if none.
      */
@@ -389,30 +369,6 @@ public class Card {
             return null;
         }
         return myFrameEffects.get(0);
-    }
-
-    /**
-     * Returns a single-character code for the primary frame effect
-     * ({@code "S"} showcase, {@code "E"} extended art, {@code "B"} borderless,
-     * {@code "T"} etched), or {@code ""} if no frame effect is present.
-     */
-    public String getFrameEffectCode() {
-        if (!hasFrameEffects()) {
-            return "";
-        }
-
-        String effect = getPrimaryFrameEffect();
-        if (effect == null) {
-            return "";
-        }
-
-        switch (effect.toLowerCase()) {
-            case "showcase": return "S";
-            case "extendedart": return "E";
-            case "borderless": return "B";
-            case "etched": return "T";
-            default: return "";
-        }
     }
 
     /**
@@ -436,27 +392,6 @@ public class Card {
             case "etched": return "Etched";
             case "inverted": return "Inverted";
             default: return effect;
-        }
-    }
-
-    /**
-     * Returns the single-character rarity abbreviation used in the POS export
-     * ({@code "c"} common, {@code "u"} uncommon, {@code "r"} rare, {@code "m"} mythic),
-     * or the lowercase rarity string for other values.
-     */
-    public String getRarityAbbreviation() {
-        if (myRarity == null) {
-            return "";
-        }
-
-        String rarityLower = myRarity.toLowerCase();
-
-        switch (rarityLower) {
-            case "common": return "c";
-            case "uncommon": return "u";
-            case "rare": return "r";
-            case "mythic": return "m";
-            default: return rarityLower;
         }
     }
 

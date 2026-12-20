@@ -35,4 +35,15 @@ try {
     $releaseZip = Join-Path $releaseDir ('OCC_Card_Pricer_V' + $projectVersion + '.zip')
     Compress-Archive -LiteralPath (Join-Path $packageOutput 'OCC Card Pricer') -DestinationPath $releaseZip -Force
     Write-Output ('Release archive: ' + $releaseZip)
+    # Per-user installer used by the in-app updater (needs the WiX toolset). The upgrade UUID
+    # must never change, or new versions install beside old ones instead of replacing them.
+    & (Join-Path $env:JAVA_HOME 'bin\jpackage.exe') --type msi --name 'OCC Card Pricer' `
+        --app-version ($projectVersion -split '-')[0] --app-image (Join-Path $packageOutput 'OCC Card Pricer') `
+        --dest $packageOutput --win-per-user-install --win-menu --win-shortcut `
+        --win-upgrade-uuid '6f1c2b8e-4d3a-4f7e-9a51-2c8d7e0b9a34'
+    if ($LASTEXITCODE -ne 0) { throw 'Installer packaging failed (is WiX installed?)' }
+    $releaseMsi = Join-Path $releaseDir ('OCC_Card_Pricer_V' + $projectVersion + '.msi')
+    $builtMsi = Get-ChildItem -LiteralPath $packageOutput -Filter '*.msi' -File | Select-Object -First 1
+    Copy-Item -LiteralPath $builtMsi.FullName -Destination $releaseMsi -Force
+    Write-Output ('Installer: ' + $releaseMsi)
 } finally { Pop-Location }

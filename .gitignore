@@ -1,4 +1,6 @@
-### IntelliJ IDEA ###
+### IntelliJ IDEA (imports from pom.xml) ###
+.idea/
+*.iml
 out/
 !**/src/main/**/out/
 !**/src/test/**/out/
@@ -30,15 +32,19 @@ bin/
 ### Mac OS ###
 .DS_Store
 
-### Local tool config ###
-.claude/
+### Claude Code: rules, skills and agents are shared, personal files are not ###
+.claude/settings.local.json
+CLAUDE.local.md
+
+### Secrets ###
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
 
 ### Maven, packaging, and workstation data ###
 /target/
 /data/
 /OCC_Trade_Pricer.jar
 /dependency-reduced-pom.xml
-/.idea/libraries/
-/.idea/artifacts/
-/.idea/modules.xml
-/*.iml

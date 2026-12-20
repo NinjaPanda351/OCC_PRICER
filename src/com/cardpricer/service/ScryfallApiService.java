@@ -2,7 +2,6 @@ package com.cardpricer.service;
 
 import com.cardpricer.exception.ScryfallApiException;
 import com.cardpricer.model.Card;
-import com.cardpricer.util.SetList;
 import com.cardpricer.util.VintageUtil;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -27,7 +26,6 @@ public class ScryfallApiService {
         return interactiveSearch;
     }
     private static final String SEARCH_API = "https://api.scryfall.com/cards/search";
-    private static final String CARD_API = "https://api.scryfall.com/cards";
     /** Conservative application spacing in addition to the shared request limiter. */
     private static final int SEARCH_RATE_LIMIT_MS = 500;
     /** Application backoff after HTTP 429; a request gets at most one retry. */
@@ -189,30 +187,6 @@ public class ScryfallApiService {
         Card card=com.cardpricer.util.SecretLair.zeroFoilPrices(ProviderCardMapper.fromJson(json));
         card.setPriceObservedAt(java.time.Instant.now().toString());
         return card;
-    }
-
-    /**
-     * Extracts the "normal" image URL from a Scryfall card JSON object.
-     * Handles both single-faced cards (image_uris) and double-faced cards (card_faces[0].image_uris).
-     */
-    private void extractImageUrl(JSONObject json, Card card) {
-        if (json.has("image_uris")) {
-            JSONObject imageUris = json.getJSONObject("image_uris");
-            if (imageUris.has("normal")) {
-                card.setImageUrl(imageUris.getString("normal"));
-            }
-        } else if (json.has("card_faces")) {
-            JSONArray faces = json.getJSONArray("card_faces");
-            if (faces.length() > 0) {
-                JSONObject front = faces.getJSONObject(0);
-                if (front.has("image_uris")) {
-                    JSONObject imageUris = front.getJSONObject("image_uris");
-                    if (imageUris.has("normal")) {
-                        card.setImageUrl(imageUris.getString("normal"));
-                    }
-                }
-            }
-        }
     }
 
     /**

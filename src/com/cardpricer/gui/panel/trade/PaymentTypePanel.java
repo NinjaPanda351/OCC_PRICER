@@ -140,11 +140,6 @@ public class PaymentTypePanel extends JPanel {
         return "credit";
     }
 
-    /** Returns {@code true} when the Check radio is selected. */
-    public boolean isCheckSelected() {
-        return checkRadio.isSelected();
-    }
-
     /**
      * Supplies the current trade total so split fields can auto-populate when
      * the user selects the Partial option.

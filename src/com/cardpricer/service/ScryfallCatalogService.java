@@ -7,11 +7,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.*;
-import java.io.PushbackInputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -180,42 +180,63 @@ public class ScryfallCatalogService implements SearchableCardRepository {
         Map<String, com.cardpricer.model.ProviderPrinting> newIndex = new HashMap<>(400_000);
         java.util.Set<String> ambiguous = new java.util.HashSet<>();
         java.util.Set<String> legacyKeys = new java.util.HashSet<>();
-        int count = 0;
+        int[] count = {0};
 
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                new GZIPInputStream(new FileInputStream(cacheFile)), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.isBlank()) continue;
-                try {
-                    JSONObject obj = new JSONObject(line);
-                    Card card = cardFromCacheLine(obj);
-                    String key = buildKey(card.getSetCode(), card.getCollectorNumber());
-                    boolean legacy = !obj.has("name");
-                    if (ambiguous.contains(key)) {
-                        if (!legacy) throw new IOException("Mixed legacy and current catalog key");
-                        continue;
-                    }
-                    var printing = com.cardpricer.model.ProviderPrinting.from(card);
-                    var previous = newIndex.putIfAbsent(key, printing);
-                    if (previous != null) {
-                        if (!legacy || !legacyKeys.contains(key)) throw new IOException("Duplicate catalog printing key");
-                        // Old cache files collapsed PLST identifiers. Never guess which printing won.
-                        if (!previous.equals(printing)) { newIndex.remove(key); ambiguous.add(key); }
-                        continue;
-                    }
-                    if (legacy) legacyKeys.add(key);
-                    count++;
-                } catch (Exception failure) {
-                    throw new IOException("Invalid catalog record", failure);
-                }
+        readRecords(cacheFile, record -> {
+            String key = record.key();
+            if (ambiguous.contains(key)) {
+                if (!record.legacy()) throw new IOException("Mixed legacy and current catalog key");
+                return;
             }
-        }
+            var previous = newIndex.putIfAbsent(key, record.printing());
+            if (previous != null) {
+                if (!record.legacy() || !legacyKeys.contains(key)) throw new IOException("Duplicate catalog printing key");
+                // Old cache files collapsed PLST identifiers. Never guess which printing won.
+                if (!previous.equals(record.printing())) { newIndex.remove(key); ambiguous.add(key); }
+                return;
+            }
+            if (record.legacy()) legacyKeys.add(key);
+            count[0]++;
+        });
 
         if (newIndex.isEmpty()) throw new IOException("Catalog is empty; previous cache retained");
         var names=new CardNameIndex(newIndex.values());
         this.index=new Snapshot(Collections.unmodifiableMap(newIndex),names,ambiguous.size(),generations.incrementAndGet());
         return getCardCount();
+    }
+
+    private record CacheRecord(String key, com.cardpricer.model.ProviderPrinting printing, boolean legacy) {}
+    private interface RecordSink { void accept(CacheRecord record) throws IOException; }
+    private static final int PARSE_BATCH = 2_000;
+
+    /** Parses cache lines on every core; records reach {@code sink} on this thread, in file order. */
+    private static void readRecords(File file, RecordSink sink) throws IOException {
+        var pending = new ArrayDeque<CompletableFuture<List<CacheRecord>>>();
+        int inFlight = Runtime.getRuntime().availableProcessors() + 1;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new GZIPInputStream(new FileInputStream(file), 65_536), StandardCharsets.UTF_8), 65_536)) {
+            boolean more = true;
+            while (more || !pending.isEmpty()) {
+                while (more && pending.size() < inFlight) {
+                    var lines = new ArrayList<String>(PARSE_BATCH);
+                    String line = null;
+                    while (lines.size() < PARSE_BATCH && (line = reader.readLine()) != null)
+                        if (!line.isBlank()) lines.add(line);
+                    more = line != null;
+                    pending.add(CompletableFuture.supplyAsync(() -> lines.stream().map(ScryfallCatalogService::parseRecord).toList()));
+                }
+                for (var record : pending.remove().join()) sink.accept(record);
+            }
+        } catch (RuntimeException | IOException failure) {
+            throw new IOException("Invalid catalog record", failure);
+        }
+    }
+
+    private static CacheRecord parseRecord(String line) {
+        JSONObject obj = new JSONObject(line);
+        Card card = cardFromCacheLine(obj);
+        return new CacheRecord(buildKey(card.getSetCode(), card.getCollectorNumber()),
+                com.cardpricer.model.ProviderPrinting.from(card), !obj.has("name"));
     }
 
     /** Deserialises a {@link Card} from a compact cache-line JSON object. */
@@ -335,12 +356,9 @@ public class ScryfallCatalogService implements SearchableCardRepository {
         if (newIndex.isEmpty()) throw new IOException("Empty catalog; previous cache retained");
         if (progress != null && progress.isCancelled()) throw new InterruptedException("Catalog refresh cancelled");
         // Read through gzip EOF to verify the completed footer and every serialized record.
-        int verified=0;
-        try (var verify=new BufferedReader(new InputStreamReader(new GZIPInputStream(new FileInputStream(tmpFile)),StandardCharsets.UTF_8))) {
-            String record;
-            while ((record=verify.readLine())!=null) { ProviderCardMapper.fromJson(new JSONObject(record)); verified++; }
-        }
-        if (verified!=newIndex.size()) throw new IOException("Catalog count mismatch; previous cache retained");
+        int[] verified={0};
+        readRecords(tmpFile, record -> verified[0]++);
+        if (verified[0]!=newIndex.size()) throw new IOException("Catalog count mismatch; previous cache retained");
         var names=new CardNameIndex(newIndex.values());
         if(Thread.currentThread().isInterrupted() || (progress!=null && progress.isCancelled())) throw new InterruptedException("Catalog refresh cancelled");
         com.cardpricer.util.AtomicFiles.replace(tmpFile.toPath(), cacheFile.toPath());

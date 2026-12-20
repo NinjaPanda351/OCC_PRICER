@@ -1,9 +1,7 @@
 package com.cardpricer.model;
 
 import com.cardpricer.service.PricingService;
-import com.cardpricer.service.CardCsvEncoder;
 import com.cardpricer.service.StockCodePolicy;
-import com.cardpricer.service.CsvExportService.ExportFormat;
 import java.util.Locale;
 
 import java.math.BigDecimal;
@@ -138,16 +136,4 @@ public class CardEntry {
     public String getRarity() { return myRarity; }
     public String getArtist() { return myArtist; }
 
-    /** Compatibility methods; CSV schema and encoding live in CardCsvEncoder. */
-    public String toImportUtilityRow() {
-        return CardCsvEncoder.row(this, ExportFormat.IMPORT_UTILITY);
-    }
-
-    public String toItemWizardRow() {
-        return CardCsvEncoder.row(this, ExportFormat.ITEM_WIZARD);
-    }
-
-    public String toZeroOutItems() {
-        return CardCsvEncoder.row(this, ExportFormat.ITEM_WIZARD_CHANGE_QTY_ZERO);
-    }
 }

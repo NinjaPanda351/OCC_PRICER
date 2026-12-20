@@ -70,7 +70,7 @@ class PosProfileTest {
     @Test
     void receivingFileUsesTheProfileForFilingTaxCommasAndCodes() throws Exception {
         PosProfiles.activate(OTHER);
-        var service = new TradeReceivingExportService(directory, ignored -> {});
+        var service = new PosExport(directory);
         String filename = service.exportToPOSFormat(List.of(new TradeItem(card("Koma, Test", "tst", "12"), true, 1, "F")),
                 "Trader", "Customer", List.of(new BigDecimal("10.00")), List.of(1), "credit");
         String[] fields = Files.readString(Path.of(filename)).split("\\r\\n")[1].split(",", -1);

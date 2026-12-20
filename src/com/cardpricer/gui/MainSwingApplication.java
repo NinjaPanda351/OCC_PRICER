@@ -13,14 +13,12 @@ import com.cardpricer.service.UpdateCheckService;
 import java.util.List;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.AppVersion;
-import com.formdev.flatlaf.FlatDarkLaf;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
 import java.awt.*;
-import java.awt.event.ItemEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.InputStream;
@@ -79,6 +77,9 @@ public class MainSwingApplication {
      * @param args command-line arguments (unused)
      */
     public static void main(String[] args) {
+        // Card thumbnails load in parallel; keep that many connections open between searches.
+        System.setProperty("http.maxConnections", "12");
+
         // 1) Apply saved theme (or default to OCC Midnight)
         PreferencesPanel.applySavedTheme();
 
@@ -103,29 +104,7 @@ public class MainSwingApplication {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                if (tradePanel instanceof TradePanel tp && tp.hasUnsavedCards()) {
-                    int choice = JOptionPane.showConfirmDialog(frame,
-                            "You have unsaved cards in the trade panel.\nExit anyway?",
-                            "Unsaved Trade",
-                            JOptionPane.YES_NO_OPTION,
-                            JOptionPane.WARNING_MESSAGE);
-                    if (choice != JOptionPane.YES_OPTION) return;
-                }
-                if (inventoryPanel instanceof ManagedPanel inventory && !inventory.isSafeToUnload()) {
-                    if (JOptionPane.showConfirmDialog(frame,"Inventory is loading or has unsaved quantities. Exit?",
-                            "Unsaved inventory",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
-                }
-                if (bulkPricerPanel instanceof ManagedPanel bulk && !bulk.isSafeToUnload()) {
-                    if (JOptionPane.showConfirmDialog(frame,"Set pricer is still fetching. Exit and stop it?",
-                            "Fetch running",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
-                }
-                if (tradePanel instanceof TradePanel tp && tp.hasPendingSubmissions()) {
-                    if (JOptionPane.showConfirmDialog(frame,"Cards you entered are still being looked up and will be lost. Exit?",
-                            "Cards pending",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
-                }
-                try { if (tradePanel instanceof TradePanel tp) tp.flushDraftOnClose(); }
-                catch (RuntimeException failure) { JOptionPane.showMessageDialog(frame,"Draft could not be saved: "+failure.getMessage()); return; }
-                saveWindowPlacement();
+                if (!prepareExit()) return;
                 frame.dispose();
                 System.exit(0);
             }
@@ -165,7 +144,7 @@ public class MainSwingApplication {
             updateBannerSlot.add(banner, BorderLayout.CENTER);
             updateBannerSlot.revalidate();
             updateBannerSlot.repaint();
-        });
+        }, this::prepareExit);
 
         // Sync any trade files that failed to copy last session (background, best-effort)
         TradeReceivingExportService.syncMissingToSharedFolder();
@@ -173,6 +152,34 @@ public class MainSwingApplication {
 
         // Auto-load catalog: download if missing/stale (>3 days), otherwise load from disk
         startCatalogAutoLoad();
+    }
+
+    /** Confirms and saves open work before the app exits; false means stay open. */
+    private boolean prepareExit() {
+        if (tradePanel instanceof TradePanel tp && tp.hasUnsavedCards()) {
+            int choice = JOptionPane.showConfirmDialog(frame,
+                    "You have unsaved cards in the trade panel.\nExit anyway?",
+                    "Unsaved Trade",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (choice != JOptionPane.YES_OPTION) return false;
+        }
+        if (inventoryPanel instanceof ManagedPanel inventory && !inventory.isSafeToUnload()) {
+            if (JOptionPane.showConfirmDialog(frame,"Inventory is loading or has unsaved quantities. Exit?",
+                    "Unsaved inventory",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return false;
+        }
+        if (bulkPricerPanel instanceof ManagedPanel bulk && !bulk.isSafeToUnload()) {
+            if (JOptionPane.showConfirmDialog(frame,"Set pricer is still fetching. Exit and stop it?",
+                    "Fetch running",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return false;
+        }
+        if (tradePanel instanceof TradePanel tp && tp.hasPendingSubmissions()) {
+            if (JOptionPane.showConfirmDialog(frame,"Cards you entered are still being looked up and will be lost. Exit?",
+                    "Cards pending",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return false;
+        }
+        try { if (tradePanel instanceof TradePanel tp) tp.flushDraftOnClose(); }
+        catch (RuntimeException failure) { JOptionPane.showMessageDialog(frame,"Draft could not be saved: "+failure.getMessage()); return false; }
+        saveWindowPlacement();
+        return true;
     }
 
     private void saveWindowPlacement() {
@@ -412,32 +419,6 @@ public class MainSwingApplication {
 
     private JPanel createPreferencesScreen() {
         return new  PreferencesPanel();
-    }
-
-    private JPanel createComingSoonScreen(String featureName) {
-        JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-
-        JLabel icon = new JLabel("🚧");
-        icon.setAlignmentX(Component.CENTER_ALIGNMENT);
-        icon.setFont(icon.getFont().deriveFont(44f));
-
-        JLabel title = new JLabel(featureName);
-        title.setAlignmentX(Component.CENTER_ALIGNMENT);
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
-
-        JLabel msg = new JLabel("This feature is coming soon!");
-        msg.setAlignmentX(Component.CENTER_ALIGNMENT);
-        msg.setForeground(UIManager.getColor("Label.disabledForeground"));
-
-        panel.add(Box.createVerticalGlue());
-        panel.add(icon);
-        panel.add(Box.createVerticalStrut(10));
-        panel.add(title);
-        panel.add(Box.createVerticalStrut(8));
-        panel.add(msg);
-        panel.add(Box.createVerticalGlue());
-        return panel;
     }
 
     /**
@@ -727,7 +708,7 @@ public class MainSwingApplication {
             if (isSafe) {
                 Component[] components = contentArea.getComponents();
                 for (int i = 0; i < components.length; i++) {
-                    if (i == 4) {// SCREEN_INVENTORY position
+                    if (i == 4) { // SCREEN_INVENTORY position
                         contentArea.remove(components[i]);
                         contentArea.add(new JPanel(), SCREEN_INVENTORY, i);
                         inventoryPanel = null;

@@ -32,13 +32,17 @@ Type `40K 129s` for a surge foil, `WAR 13jf` for a Japanese alternate-art foil, 
 
 # Package for distribution
 bash ./build.sh             # macOS
-.\build.ps1                 # Windows
+.\build.ps1                 # Windows (needs the WiX toolset for the .msi)
 
 # Run the application
 java -Xmx512m --enable-native-access=ALL-UNNAMED -jar target/OCC_Trade_Pricer.jar
 ```
 
 Tests use in-memory preferences, temporary files, and synthetic data. No external services are contacted during testing.
+
+## Installing and updating (Windows)
+
+Install each computer once from the release's `.msi`. It installs for the current user without an admin prompt. After that, **Update now** in the update banner downloads the next installer, checks its SHA-256, closes the app, installs and reopens it. A computer still running the zip copy moves to the installed app the first time it updates; delete the old folder and shortcut afterwards.
 
 ## Data Storage
 

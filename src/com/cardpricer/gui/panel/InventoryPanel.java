@@ -1,12 +1,9 @@
 package com.cardpricer.gui.panel;
 import com.cardpricer.util.AppTheme;
 
-import com.cardpricer.exception.ScryfallApiException;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.model.Card;
-import com.cardpricer.model.CardEntry;
 import com.cardpricer.model.Finish;
-import com.cardpricer.service.CsvExportService;
 import com.cardpricer.service.ScryfallApiService;
 import com.cardpricer.util.SetList;
 
@@ -14,10 +11,7 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -451,22 +445,6 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
         java.nio.file.Path file=java.nio.file.Path.of(DATA_DIRECTORY).resolve("inventory_"+setCode+"_"+java.util.UUID.randomUUID()+".csv");
         com.cardpricer.util.AtomicFiles.write(file,content.toString());
         return file.toString();
-    }
-
-    /**
-     * Formats a row for Item Wizard Change Qty format
-     * Format: CODE,DESCRIPTION,EXTENDED DESCRIPTION,ON_HAND-QTY,NEW ON-HAND QTY
-     */
-    private String formatChangeQtyRow(String code,String cardName,String artist,int newQty) {
-        if (newQty<0) throw new IllegalArgumentException("Quantity must be non-negative");
-        return com.cardpricer.service.CsvRows.row(code,cardName,artist==null ? "" : artist,"",newQty);
-    }
-
-    private void ensureDataDirectoryExists() {
-        java.io.File dataDir = new java.io.File(DATA_DIRECTORY);
-        if (!dataDir.exists()) {
-            dataDir.mkdirs();
-        }
     }
 
     /**

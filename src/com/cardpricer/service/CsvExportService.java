@@ -3,11 +3,9 @@ package com.cardpricer.service;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.CardEntry;
 import com.cardpricer.model.Finish;
-import com.cardpricer.model.OrderItem;
 import com.cardpricer.util.AppDataDirectory;
 import java.io.IOException;
 import java.io.Writer;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -85,27 +83,5 @@ public class CsvExportService {
             else if (aliases.contains(kept.get(at)) && !aliases.contains(entry)) kept.set(at, entry);
         }
         return kept;
-    }
-
-    public void exportInvoiceToCsv(List<OrderItem> items, String filename) throws IOException {
-        Files.createDirectories(dataDirectory);
-        try (Writer writer = Files.newBufferedWriter(dataDirectory.resolve(filename), StandardCharsets.UTF_8)) {
-            writeInvoice(writer, items);
-        }
-    }
-
-    public static void writeInvoice(Writer writer, List<OrderItem> items) throws IOException {
-        CsvRows.write(writer, "Set Collector Code", "Card Name", "Finish", "Quantity", "Unit Price", "Total Price");
-        BigDecimal grandTotal = BigDecimal.ZERO;
-        int totalQuantity = 0;
-        for (OrderItem item : items) {
-            Card card = item.getCard();
-            String code = StockCodePolicy.code(card, item.isFoil() ? StockCodePolicy.foilFinish(card) : Finish.NORMAL);
-            CsvRows.write(writer, code, card.getName(), item.getFinish(), item.getQuantity(),
-                    CsvRows.money(item.getUnitPrice()), CsvRows.money(item.getTotalPrice()));
-            grandTotal = grandTotal.add(item.getTotalPrice());
-            totalQuantity += item.getQuantity();
-        }
-        CsvRows.write(writer, "TOTAL", "", "", totalQuantity, "", CsvRows.money(grandTotal));
     }
 }
