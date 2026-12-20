@@ -7,7 +7,8 @@ import com.cardpricer.gui.dialog.CardSearchDialog;
 import com.cardpricer.gui.panel.trade.TradeEntryPresenter;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
-import com.cardpricer.service.*;
+import com.cardpricer.catalog.*;
+import com.cardpricer.pricing.*;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardCodeParser;
 import javax.swing.*;
@@ -40,7 +41,7 @@ public final class PriceCheckPanel extends JPanel {
     private final TradeEntryPresenter lookup;
     private final BuyRateService rates;
     private final PricingService pricing=new PricingService();
-    private final com.cardpricer.service.ConditionPricing conditions=com.cardpricer.service.ConditionPricing.standard(pricing);
+    private final com.cardpricer.pricing.ConditionPricing conditions=com.cardpricer.pricing.ConditionPricing.standard(pricing);
     private final Function<String,Selection> nameSearch;
     private final Timer debounce=new Timer(450,e -> lookupCode());
     private Card currentCard;
@@ -118,7 +119,7 @@ public final class PriceCheckPanel extends JPanel {
         getActionMap().put("searchPriceCheck",new AbstractAction() {
             public void actionPerformed(ActionEvent e) { openNameSearch(); }
         });
-        com.cardpricer.service.TcgConditionPrices.shared().onLoaded(() -> SwingUtilities.invokeLater(() -> { if (currentCard!=null && isShowing()) updatePrices(); }));
+        com.cardpricer.pricing.TcgConditionPrices.shared().onLoaded(() -> SwingUtilities.invokeLater(() -> { if (currentCard!=null && isShowing()) updatePrices(); }));
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED)!=0) {
                 if (!isShowing()) cancelLookup();
@@ -217,7 +218,7 @@ public final class PriceCheckPanel extends JPanel {
     }
 
     private void showCard(Card card,String finish) {
-        finish=com.cardpricer.service.CardSearchService.printedFinish(card,finish);
+        finish=com.cardpricer.catalog.CardSearchService.printedFinish(card,finish);
         displayedInput=null;
         currentCard=card;
         nameLabel.setText(card.getName());nameLabel.setToolTipText(card.getName());
@@ -225,7 +226,7 @@ public final class PriceCheckPanel extends JPanel {
                 +"  •  "+(card.getRarity()==null ? "" : card.getRarity()));
         conditionCombo.setSelectedItem("NM");
         for(int i=0;i<FINISH_CODES.length;i++)if(FINISH_CODES[i].equalsIgnoreCase(finish))finishCombo.setSelectedIndex(i);
-        com.cardpricer.service.TcgConditionPrices.shared().prefetch(card);
+        com.cardpricer.pricing.TcgConditionPrices.shared().prefetch(card);
         finishCombo.setEnabled(true);conditionCombo.setEnabled(true);imageButton.setEnabled(card.getImageUrl()!=null);updatePrices();
         scrollRectToVisible(new Rectangle(0,0,getWidth(),getHeight()));
     }
@@ -236,7 +237,7 @@ public final class PriceCheckPanel extends JPanel {
         if (!TradeEntryPresenter.hasPrice(currentCard,finish)) {
             for(var label:new JLabel[]{marketLabel,priceLabel,creditLabel,checkLabel})label.setText("N/A");
             showEvidence(finish);showComparison(finish,null);
-            statusLabel.setText("No price for this finish. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish));return;
+            statusLabel.setText("No price for this finish. " + com.cardpricer.pricing.CardKingdomPrices.shared().suggestion(currentCard,finish));return;
         }
         BigDecimal market=switch(finish) {
             case "E" -> currentCard.getEtchedPriceAsBigDecimal();
@@ -248,18 +249,18 @@ public final class PriceCheckPanel extends JPanel {
         rates.refreshFromPublished();
         var offer=rates.computePayout(currentCard.getSetCode(),currentCard.getCollectorNumber(),currentCard.getName(),value);
         showEvidence(finish);showComparison(finish,market);
-        if (quote.basis()!=com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT) {
+        if (quote.basis()!=com.cardpricer.pricing.ConditionPricing.Basis.NEAR_MINT) {
             evidenceLabel.setText((quote.flagged() ? "\u26A0 " : "")+evidenceLabel.getText()+" • "+quote.note());
             evidenceLabel.setToolTipText(evidenceLabel.getToolTipText().replace("</div></html>","<br><br><b>Condition price</b><br>"+quote.note()+"</div></html>"));
         }
         marketLabel.setText(money(market));priceLabel.setText(money(value));creditLabel.setText(money(offer.creditPayout()));checkLabel.setText(money(offer.checkPayout()));
-        statusLabel.setText(com.cardpricer.util.SecretLair.needsLookUp(currentCard,finish) ? "Look up price. " + com.cardpricer.service.CardKingdomPrices.shared().suggestion(currentCard,finish)
+        statusLabel.setText(com.cardpricer.util.SecretLair.needsLookUp(currentCard,finish) ? "Look up price. " + com.cardpricer.pricing.CardKingdomPrices.shared().suggestion(currentCard,finish)
                 : (currentCard.isCardKingdomPrice(finish) ? "Card Kingdom price • " : "")+"Per card • "+conditionCombo.getSelectedItem()+" • "+finishCombo.getSelectedItem());
     }
 
     /** Where the market price comes from and how far to trust it; the full reasons are in the tooltip. */
     private void showEvidence(String finish) {
-        var evidence=com.cardpricer.service.PriceEvidence.of(currentCard,finish,false);
+        var evidence=com.cardpricer.pricing.PriceEvidence.of(currentCard,finish,false);
         evidenceLabel.setText((evidence.warns() ? "\u26A0 " : "")+evidence.summary());
         evidenceLabel.setToolTipText("<html><div style='width:280px'>"+evidence.html()+"</div></html>");
     }

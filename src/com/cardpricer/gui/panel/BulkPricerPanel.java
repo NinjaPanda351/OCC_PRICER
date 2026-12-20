@@ -3,9 +3,9 @@ package com.cardpricer.gui.panel;
 import com.cardpricer.gui.HelpButton;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.model.Card;
-import com.cardpricer.service.CsvExportService;
-import com.cardpricer.service.ScryfallApiService;
-import com.cardpricer.service.SetCatalogService;
+import com.cardpricer.pos.CsvExportService;
+import com.cardpricer.catalog.ScryfallApiService;
+import com.cardpricer.catalog.SetCatalogService;
 import com.cardpricer.service.TaskCoordinator;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardConstants;
@@ -603,7 +603,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
                     // Snapshot the provider identity so a refresh cannot change the export.
                     String apiSetCode = apiSetCodes.get(setCode);
                     List<Card> cards = apiService.fetchCardsFromSet(apiSetCode);
-                    cards.forEach(com.cardpricer.service.CardKingdomPrices.shared()::fill);
+                    cards.forEach(com.cardpricer.pricing.CardKingdomPrices.shared()::fill);
                     long filled = cards.stream().filter(c -> c.isCardKingdomPrice("") || c.isCardKingdomPrice("F")
                             || c.isCardKingdomPrice("E")).count();
                     if (filled > 0) publish(setCode + " - " + filled + " cards use a Card Kingdom price");
@@ -663,7 +663,7 @@ public class BulkPricerPanel extends JPanel implements ManagedPanel {
 
                 try (java.io.Writer writer = java.nio.file.Files.newBufferedWriter(
                         java.nio.file.Path.of(filename), java.nio.charset.StandardCharsets.UTF_8)) {
-                    com.cardpricer.service.CardCsvEncoder.write(writer, batch, format);
+                    com.cardpricer.pos.CardCsvEncoder.write(writer, batch, format);
                 }
 
                 publish(">>> Created combined file: " + filename + " (" + batch.size() + " entries)");

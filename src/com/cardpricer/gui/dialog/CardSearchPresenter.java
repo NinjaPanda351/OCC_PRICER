@@ -1,6 +1,6 @@
 package com.cardpricer.gui.dialog;
 
-import com.cardpricer.service.CardSearchService;
+import com.cardpricer.catalog.CardSearchService;
 import javax.swing.SwingUtilities;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;

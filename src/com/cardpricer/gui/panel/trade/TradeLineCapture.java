@@ -1,8 +1,8 @@
 package com.cardpricer.gui.panel.trade;
 
 import com.cardpricer.model.*;
-import com.cardpricer.service.BuyRateService;
-import com.cardpricer.service.ProviderCardMapper;
+import com.cardpricer.pricing.BuyRateService;
+import com.cardpricer.catalog.ProviderCardMapper;
 import java.math.BigDecimal;
 import java.util.UUID;
 

@@ -1,7 +1,7 @@
 package com.cardpricer.gui.panel.trade;
 
-import com.cardpricer.service.TradeRepository;
-import com.cardpricer.service.TradeSessionService;
+import com.cardpricer.trade.TradeRepository;
+import com.cardpricer.trade.TradeSessionService;
 import javax.swing.*;
 import java.awt.*;
 import java.util.List;

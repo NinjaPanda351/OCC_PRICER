@@ -223,6 +223,6 @@ public final class FileManagerPanel extends JPanel implements ManagedPanel {
         local.refresh();
         if(tabs.getSelectedIndex()==1) shared.refresh();
         history.refresh();
-        com.cardpricer.service.InventoryStatusSyncService.requestSync();
+        com.cardpricer.trade.InventoryStatusSyncService.requestSync();
     }
 }

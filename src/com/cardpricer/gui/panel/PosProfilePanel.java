@@ -2,9 +2,9 @@ package com.cardpricer.gui.panel;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.model.Finish;
-import com.cardpricer.service.PosProfile;
-import com.cardpricer.service.PosProfiles;
-import com.cardpricer.service.StockCodePolicy;
+import com.cardpricer.pos.PosProfile;
+import com.cardpricer.pos.PosProfiles;
+import com.cardpricer.pos.StockCodePolicy;
 import com.cardpricer.util.AppTheme;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;

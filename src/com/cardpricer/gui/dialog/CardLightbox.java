@@ -1,7 +1,7 @@
 package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
-import com.cardpricer.service.CardImageLoader;
+import com.cardpricer.catalog.CardImageLoader;
 import com.cardpricer.service.TaskCoordinator;
 import org.json.JSONArray;
 import javax.swing.*;

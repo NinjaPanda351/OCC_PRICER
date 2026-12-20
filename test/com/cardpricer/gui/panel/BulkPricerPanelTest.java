@@ -1,6 +1,6 @@
 package com.cardpricer.gui.panel;
 
-import com.cardpricer.service.SetCatalogService;
+import com.cardpricer.catalog.SetCatalogService;
 import org.junit.jupiter.api.Test;
 import javax.swing.*;
 import java.time.Instant;

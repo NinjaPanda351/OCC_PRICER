@@ -13,14 +13,14 @@ import java.util.*;
  * An OS file lock with an in-process guard. POSIX drops a process's locks on a file as soon as the
  * process closes <em>any</em> channel to it, so a refused thread must never open one.
  */
-final class SharedFileLock implements AutoCloseable {
+public final class SharedFileLock implements AutoCloseable {
     private static final Set<Object> HELD=new HashSet<>();
     private final Object key;
     private final FileChannel channel;
     private SharedFileLock(Object key,FileChannel channel) { this.key=key;this.channel=channel; }
 
     /** Returns null when this process or another one already holds the lock. */
-    static SharedFileLock tryAcquire(Path file) throws IOException {
+    public static SharedFileLock tryAcquire(Path file) throws IOException {
         // Creating a missing file cannot release anything: nobody can hold a lock on it yet.
         try { Files.createFile(file); } catch(FileAlreadyExistsException present) { /* Never opened here. */ }
         // The file's identity sees through links and letter case. Windows has none, so use the real path.
@@ -39,7 +39,7 @@ final class SharedFileLock implements AutoCloseable {
         } finally { if(!acquired) release(key,channel); }
     }
     /** Retries until the holder lets go; returns null if it has not within {@code wait}. */
-    static SharedFileLock acquire(Path file,Duration wait) throws IOException {
+    public static SharedFileLock acquire(Path file,Duration wait) throws IOException {
         long deadline=System.nanoTime()+wait.toNanos();
         while(true) {
             SharedFileLock lock=tryAcquire(file);

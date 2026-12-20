@@ -2,7 +2,8 @@ package com.cardpricer.gui.panel;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.model.BuyRateRule;
-import com.cardpricer.service.*;
+import com.cardpricer.catalog.*;
+import com.cardpricer.pricing.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import javax.swing.*;

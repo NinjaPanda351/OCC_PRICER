@@ -1,7 +1,7 @@
 package com.cardpricer.gui.panel;
 
 import com.cardpricer.gui.panel.files.HistoryTab;
-import com.cardpricer.service.TradeHistoryService;
+import com.cardpricer.trade.TradeHistoryService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import javax.swing.*;

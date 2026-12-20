@@ -1,7 +1,7 @@
 package com.cardpricer.gui.panel;
 
-import com.cardpricer.service.PosProfile;
-import com.cardpricer.service.PosProfiles;
+import com.cardpricer.pos.PosProfile;
+import com.cardpricer.pos.PosProfiles;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

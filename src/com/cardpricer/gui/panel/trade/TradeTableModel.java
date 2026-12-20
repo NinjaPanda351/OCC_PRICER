@@ -1,8 +1,8 @@
 package com.cardpricer.gui.panel.trade;
 
 import com.cardpricer.model.*;
-import com.cardpricer.service.BuyRateService;
-import com.cardpricer.service.PricingService;
+import com.cardpricer.pricing.BuyRateService;
+import com.cardpricer.pricing.PricingService;
 import javax.swing.table.DefaultTableModel;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -13,7 +13,7 @@ public final class TradeTableModel extends DefaultTableModel {
     private static final String[] COLUMNS = {"", "Code", "Card Name", "Condition", "Qty", "Unit Price", "Total", "Rate", "Finish"};
     private final List<Row> rows = new ArrayList<>();
     private final PricingService pricing = new PricingService();
-    private final com.cardpricer.service.ConditionPricing conditionPricing = com.cardpricer.service.ConditionPricing.standard(pricing);
+    private final com.cardpricer.pricing.ConditionPricing conditionPricing = com.cardpricer.pricing.ConditionPricing.standard(pricing);
     private final Set<Row> dirty = new LinkedHashSet<>();
     private BigDecimal market=BigDecimal.ZERO, credit=BigDecimal.ZERO, check=BigDecimal.ZERO;
     private long quantity; // saved trades from before the per-line limit can exceed an int
@@ -28,12 +28,12 @@ public final class TradeTableModel extends DefaultTableModel {
         BigDecimal marketTotal=BigDecimal.ZERO, creditTotal=BigDecimal.ZERO, checkTotal=BigDecimal.ZERO;
         int countedQuantity;
         TradeLineCapture capture;
-        com.cardpricer.service.ConditionPricing.Quote quote;
+        com.cardpricer.pricing.ConditionPricing.Quote quote;
         Row(TradeItem item, Condition condition, BigDecimal value) { this.item=item; this.condition=condition; this.value=value; }
     }
     public void addTrade(TradeItem item, String condition, BigDecimal value) {
         Row row = new Row(item, Condition.valueOf(condition), money(value));
-        com.cardpricer.service.TcgConditionPrices.shared().prefetch(item.getCard()); // so a later condition change finds TCGplayer's prices ready
+        com.cardpricer.pricing.TcgConditionPrices.shared().prefetch(item.getCard()); // so a later condition change finds TCGplayer's prices ready
         rows.add(row); dirty.add(row); fireTableRowsInserted(rows.size()-1, rows.size()-1);
     }
     private String workingCondition = "NM";
@@ -135,7 +135,7 @@ public final class TradeTableModel extends DefaultTableModel {
     }
     public String finishAt(int index) { return rows.get(index).item.getFinishType(); }
     /** How this row's condition price was found, or {@code null} for a price kept from a saved trade or typed by hand. */
-    public com.cardpricer.service.ConditionPricing.Quote quoteAt(int index) { return rows.get(index).quote; }
+    public com.cardpricer.pricing.ConditionPricing.Quote quoteAt(int index) { return rows.get(index).quote; }
     /** Re-prices only the rows that fell back to percentages, once TCGplayer's prices have arrived. Returns whether any changed. */
     public boolean requoteFlagged() {
         boolean changed=false;

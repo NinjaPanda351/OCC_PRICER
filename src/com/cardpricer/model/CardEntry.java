@@ -1,7 +1,7 @@
 package com.cardpricer.model;
 
-import com.cardpricer.service.PricingService;
-import com.cardpricer.service.StockCodePolicy;
+import com.cardpricer.pricing.PricingService;
+import com.cardpricer.pos.StockCodePolicy;
 import java.util.Locale;
 
 import java.math.BigDecimal;

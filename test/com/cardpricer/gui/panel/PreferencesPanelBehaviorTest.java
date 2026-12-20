@@ -2,7 +2,7 @@ package com.cardpricer.gui.panel;
 
 import com.cardpricer.model.BountyCard;
 import com.cardpricer.model.BuyRateRule;
-import com.cardpricer.service.BuyRateService;
+import com.cardpricer.pricing.BuyRateService;
 import com.cardpricer.util.AppDataDirectory;
 import com.cardpricer.util.MidnightLaf;
 import com.formdev.flatlaf.FlatLightLaf;

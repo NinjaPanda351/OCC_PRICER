@@ -1,7 +1,7 @@
 package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.*;
-import com.cardpricer.service.ProviderCardMapper;
+import com.cardpricer.catalog.ProviderCardMapper;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

@@ -1,8 +1,8 @@
 package com.cardpricer.gui.panel.trade;
 
 import com.cardpricer.model.Card;
-import com.cardpricer.service.CardImageLoader;
-import com.cardpricer.service.PriceEvidence;
+import com.cardpricer.catalog.CardImageLoader;
+import com.cardpricer.pricing.PriceEvidence;
 import com.cardpricer.service.TaskCoordinator;
 
 import javax.swing.*;

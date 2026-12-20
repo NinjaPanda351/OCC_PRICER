@@ -117,7 +117,7 @@ public class CardImagePopup {
         loader = new SwingWorker<>() {
             @Override
             protected ImageIcon doInBackground() throws Exception {
-                BufferedImage img = com.cardpricer.service.CardImageLoader.read(urlToLoad);
+                BufferedImage img = com.cardpricer.catalog.CardImageLoader.read(urlToLoad);
                 if (img == null || isCancelled()) return null;
                 int h = img.getHeight() * DISPLAY_WIDTH / img.getWidth();
                 Image scaled = img.getScaledInstance(DISPLAY_WIDTH, h, Image.SCALE_SMOOTH);

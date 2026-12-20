@@ -1,6 +1,7 @@
 package com.cardpricer.gui.panel.trade;
 import com.cardpricer.model.TradeDraft;
 import com.cardpricer.service.*;
+import com.cardpricer.trade.*;
 import javax.swing.*;
 import java.awt.*;
 import java.nio.file.Path;

@@ -1,4 +1,7 @@
 package com.cardpricer.service;
+import com.cardpricer.pos.TradePosEncoder;
+import com.cardpricer.pricing.SettlementEngine;
+import com.cardpricer.trade.ReceiptPrintService;
 import com.cardpricer.gui.panel.trade.TradeTableModel;
 import com.cardpricer.gui.panel.trade.PaymentTypePanel;
 import com.cardpricer.model.*;
@@ -45,8 +48,8 @@ class WorkflowRegressionTest {
             var model=new TradeTableModel(); Card card=new Card("Card","TST","1");
             card.setRarity("rare");card.setPrice("10");card.setFoilPrice("30");
             var item=new TradeItem(card,false,1,"");model.addTrade(item,"NM",new BigDecimal("10.00"));
-            java.util.function.BiFunction<TradeItem,BigDecimal,com.cardpricer.service.BuyRateService.PayoutResult> rules=(i,v)->
-                    new com.cardpricer.service.BuyRateService.PayoutResult(v.multiply(i.hasRateOverride() ? i.getCreditRateOverride() : new BigDecimal("0.50")),
+            java.util.function.BiFunction<TradeItem,BigDecimal,com.cardpricer.pricing.BuyRateService.PayoutResult> rules=(i,v)->
+                    new com.cardpricer.pricing.BuyRateService.PayoutResult(v.multiply(i.hasRateOverride() ? i.getCreditRateOverride() : new BigDecimal("0.50")),
                             v.multiply(i.hasRateOverride() ? i.getCheckRateOverride() : new BigDecimal("0.40")),
                             i.hasRateOverride() ? i.getCreditRateOverride() : new BigDecimal("0.50"),
                             i.hasRateOverride() ? i.getCheckRateOverride() : new BigDecimal("0.40"),false);

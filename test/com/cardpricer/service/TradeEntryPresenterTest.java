@@ -1,5 +1,8 @@
 package com.cardpricer.service;
 
+import com.cardpricer.catalog.CardRepository;
+import com.cardpricer.catalog.ProviderCardMapper;
+import com.cardpricer.catalog.ScryfallApiService;
 import com.cardpricer.gui.panel.trade.TradeEntryPresenter;
 import com.cardpricer.model.Card;
 import com.cardpricer.util.CardCodeParser;

@@ -2,9 +2,9 @@ package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
-import com.cardpricer.service.BuyRateService;
-import com.cardpricer.service.CardRepository;
-import com.cardpricer.service.ScryfallApiService;
+import com.cardpricer.pricing.BuyRateService;
+import com.cardpricer.catalog.CardRepository;
+import com.cardpricer.catalog.ScryfallApiService;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardCodeParser;
 import org.json.JSONObject;
@@ -66,8 +66,8 @@ final class PriceCheckPane extends JPanel {
     private JLabel conditionNoteLabel;
     private JButton imageButton;
     JComboBox<String> conditionCombo;
-    private final com.cardpricer.service.ConditionPricing conditions =
-            com.cardpricer.service.ConditionPricing.standard(new com.cardpricer.service.PricingService());
+    private final com.cardpricer.pricing.ConditionPricing conditions =
+            com.cardpricer.pricing.ConditionPricing.standard(new com.cardpricer.pricing.PricingService());
     JLabel statusLabel;
 
     PriceCheckPane(CardRepository catalog, ScryfallApiService api, BuyRateService rates,
@@ -346,8 +346,8 @@ final class PriceCheckPane extends JPanel {
             showSource();
             return;
         }
-        com.cardpricer.service.CardKingdomPrices.shared().fill(live);
-        com.cardpricer.service.TcgConditionPrices.shared().prefetch(live);
+        com.cardpricer.pricing.CardKingdomPrices.shared().fill(live);
+        com.cardpricer.pricing.TcgConditionPrices.shared().prefetch(live);
         currentCard = live;
         source = Source.LIVE;
         showCard(live);
@@ -397,8 +397,8 @@ final class PriceCheckPane extends JPanel {
     // -----------------------------------------------------------------------
 
     private void onCardFetched(Card card, String initialFinish) {
-        com.cardpricer.service.CardKingdomPrices.shared().fill(card);
-        com.cardpricer.service.TcgConditionPrices.shared().prefetch(card);
+        com.cardpricer.pricing.CardKingdomPrices.shared().fill(card);
+        com.cardpricer.pricing.TcgConditionPrices.shared().prefetch(card);
         showCard(card);
         selectInitialFinish(card, initialFinish);
 
@@ -450,7 +450,7 @@ final class PriceCheckPane extends JPanel {
         if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card, finish)
                 || com.cardpricer.util.SecretLair.needsLookUp(card, finish)) {
             statusLabel.setText("<html>No price for this finish. "
-                    + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finish) + "</html>");
+                    + com.cardpricer.pricing.CardKingdomPrices.shared().suggestion(card, finish) + "</html>");
         }
     }
 
@@ -497,11 +497,11 @@ final class PriceCheckPane extends JPanel {
         checkOfferLabel .setText(String.format(java.util.Locale.ROOT, "$%.2f  (%d%%)", payout.checkPayout(),  checkPct));
     }
 
-    private void showEvidence(String finish, com.cardpricer.service.ConditionPricing.Quote quote) {
-        var evidence = com.cardpricer.service.PriceEvidence.of(currentCard, finish, false);
+    private void showEvidence(String finish, com.cardpricer.pricing.ConditionPricing.Quote quote) {
+        var evidence = com.cardpricer.pricing.PriceEvidence.of(currentCard, finish, false);
         evidenceLabel.setText((evidence.warns() ? "\u26A0 " : "") + evidence.summary());
         evidenceLabel.setToolTipText("<html><div style='width:280px'>" + evidence.html() + "</div></html>");
-        boolean nearMint = quote.basis() == com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT;
+        boolean nearMint = quote.basis() == com.cardpricer.pricing.ConditionPricing.Basis.NEAR_MINT;
         conditionNoteLabel.setText(nearMint ? " " : (quote.flagged() ? "\u26A0 " : "") + quote.note());
         conditionNoteLabel.setToolTipText(nearMint ? null : quote.note());
     }

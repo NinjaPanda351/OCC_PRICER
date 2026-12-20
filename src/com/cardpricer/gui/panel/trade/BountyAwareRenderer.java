@@ -21,7 +21,7 @@ public final class BountyAwareRenderer extends DefaultTableCellRenderer {
         if (table.convertColumnIndexToModel(column) == 3) {
             int line = table.convertRowIndexToModel(row);
             var quote = line >= 0 && line < tableModel.getRowCount() ? tableModel.quoteAt(line) : null;
-            if (quote != null && quote.basis() != com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT) {
+            if (quote != null && quote.basis() != com.cardpricer.pricing.ConditionPricing.Basis.NEAR_MINT) {
                 if (quote.flagged()) setText(getText() + "  \u26A0");
                 setToolTipText("<html><div style='width:280px'>" + (quote.flagged() ? "<b>Check this price.</b><br>" : "") + quote.note() + "</div></html>");
             }
@@ -32,12 +32,12 @@ public final class BountyAwareRenderer extends DefaultTableCellRenderer {
                 TradeItem item = tableModel.items().get(line);
                 String condition = tableModel.conditions().get(line);
                 boolean manual = item.getManualPrice() != null && condition.equals(item.getManualCondition());
-                var evidence = com.cardpricer.service.PriceEvidence.of(item.getCard(), item.getFinishType(), manual);
+                var evidence = com.cardpricer.pricing.PriceEvidence.of(item.getCard(), item.getFinishType(), manual);
                 var conditionQuote = tableModel.quoteAt(line);
-                String conditionNote = conditionQuote == null || conditionQuote.basis() == com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT
+                String conditionNote = conditionQuote == null || conditionQuote.basis() == com.cardpricer.pricing.ConditionPricing.Basis.NEAR_MINT
                         ? "" : "<br><br><b>Condition price</b><br>" + conditionQuote.note();
                 String buy = TradeFlags.buyRateReason(tableModel.payouts().get(line) == null ? null
-                        : tableModel.payouts().get(line).creditPayout(), com.cardpricer.service.CardKingdomPrices.shared().retail(item.getCard(), item.getFinishType()));
+                        : tableModel.payouts().get(line).creditPayout(), com.cardpricer.pricing.CardKingdomPrices.shared().retail(item.getCard(), item.getFinishType()));
                 String buyNote = buy == null ? "" : "<br><br><b>" + buy + "</b>";
                 setToolTipText("<html><div style='width:280px'>" + evidence.html() + conditionNote + buyNote + "</div></html>");
                 if (evidence.warns() || buy != null) setText(getText() + "  \u26A0");

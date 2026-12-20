@@ -1,11 +1,11 @@
 package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
-import com.cardpricer.service.CardSearchService;
-import com.cardpricer.service.ConditionPricing;
-import com.cardpricer.service.TcgConditionPrices;
-import com.cardpricer.service.ScryfallApiService;
-import com.cardpricer.service.ScryfallCatalogService;
+import com.cardpricer.catalog.CardSearchService;
+import com.cardpricer.pricing.ConditionPricing;
+import com.cardpricer.pricing.TcgConditionPrices;
+import com.cardpricer.catalog.ScryfallApiService;
+import com.cardpricer.catalog.ScryfallCatalogService;
 import com.cardpricer.util.CardConstants;
 
 import javax.swing.*;
@@ -41,7 +41,7 @@ public class CardSearchDialog extends JDialog {
     private JComboBox<String> conditionCombo;
     private JLabel conditionLabel;
     private Card shownCard;
-    private final ConditionPricing conditions = ConditionPricing.standard(new com.cardpricer.service.PricingService());
+    private final ConditionPricing conditions = ConditionPricing.standard(new com.cardpricer.pricing.PricingService());
     /** TCGplayer's prices load in the background; redraw the condition price when they arrive. */
     private final Runnable conditionPricesLoaded = () -> SwingUtilities.invokeLater(this::conditionChanged);
     private JComboBox<CardResultsView.Layout> layoutCombo;
@@ -342,7 +342,7 @@ public class CardSearchDialog extends JDialog {
         final int offset = pageOffset;
         presenter.search(query, "", online, offset, PAGE_SIZE, result -> {
             if (!isDisplayable()) return;
-            var cards = result.cards().stream().map(card -> com.cardpricer.service.CardKingdomPrices.shared().fill(card.toCard())).toList();
+            var cards = result.cards().stream().map(card -> com.cardpricer.pricing.CardKingdomPrices.shared().fill(card.toCard())).toList();
             lastOnline = result.online();
             pageCount = cards.size(); pageTotal = result.total();
             results.setCards(cards);
@@ -492,7 +492,7 @@ public class CardSearchDialog extends JDialog {
         private String evidenceHtml() {
             int index = finishCombo == null ? 0 : Math.max(0, finishCombo.getSelectedIndex());
             return "<div style='width:" + com.formdev.flatlaf.util.UIScale.scale(IMAGE_WIDTH) + "px'>"
-                    + com.cardpricer.service.PriceEvidence.of(card, CODES[Math.min(index, CODES.length - 1)], false).html() + "</div>";
+                    + com.cardpricer.pricing.PriceEvidence.of(card, CODES[Math.min(index, CODES.length - 1)], false).html() + "</div>";
         }
         private void refreshEvidence() {
             if (card == null) return;

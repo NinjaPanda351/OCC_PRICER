@@ -1,6 +1,6 @@
 package com.cardpricer.model;
 
-import com.cardpricer.service.SettlementEngine;
+import com.cardpricer.pricing.SettlementEngine;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.math.BigDecimal;

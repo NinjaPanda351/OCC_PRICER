@@ -3,7 +3,7 @@ package com.cardpricer.gui.panel.files;
 import com.cardpricer.gui.BackgroundOperation;
 import com.cardpricer.model.TradeRecord;
 import com.cardpricer.service.AppSettings;
-import com.cardpricer.service.TradeHistoryService;
+import com.cardpricer.trade.TradeHistoryService;
 import com.cardpricer.util.AppTheme;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -91,8 +91,8 @@ public final class HistoryTab extends JPanel {
         this.host = host;
         inventoryRefreshTimer=new Timer(2_000,e -> {
             if (!host.isHistoryVisible()) return;
-            inventorySyncLabel.setText(com.cardpricer.service.InventoryStatusSyncService.status());
-            if (inventorySyncGeneration!=com.cardpricer.service.InventoryStatusSyncService.generation()
+            inventorySyncLabel.setText(com.cardpricer.trade.InventoryStatusSyncService.status());
+            if (inventorySyncGeneration!=com.cardpricer.trade.InventoryStatusSyncService.generation()
                     || System.currentTimeMillis()-lastHistoryScan>=15_000) refresh(false);
         });
         historySearchTimer.setRepeats(false);
@@ -293,7 +293,7 @@ public final class HistoryTab extends JPanel {
         inventoriedCheck.addActionListener(e -> saveInventoryStatus());
         JPanel inventoryStatus=new JPanel(new BorderLayout(0,4));
         inventoryStatus.add(inventoriedCheck,BorderLayout.NORTH);
-        inventorySyncLabel=AppTheme.mutedLabel(com.cardpricer.service.InventoryStatusSyncService.status());
+        inventorySyncLabel=AppTheme.mutedLabel(com.cardpricer.trade.InventoryStatusSyncService.status());
         inventoryStatus.add(inventorySyncLabel,BorderLayout.SOUTH);
         rightPanel.add(inventoryStatus,BorderLayout.NORTH);
         rightPanel.add(previewPanel, BorderLayout.CENTER);
@@ -345,8 +345,8 @@ public final class HistoryTab extends JPanel {
             return;
         }
         historyRefreshRunning=true;historyRefreshRequested=false;
-        if(requestSync) com.cardpricer.service.InventoryStatusSyncService.requestSync();
-        long syncGeneration=com.cardpricer.service.InventoryStatusSyncService.generation();
+        if(requestSync) com.cardpricer.trade.InventoryStatusSyncService.requestSync();
+        long syncGeneration=com.cardpricer.trade.InventoryStatusSyncService.generation();
         long generation=++historyGeneration,filterGeneration=searchGeneration;
         String shared=AppSettings.sharedTradesFolder();
         var existing=java.util.Objects.equals(shared,historySharedFolder) ? historySession : null;
@@ -570,7 +570,7 @@ public final class HistoryTab extends JPanel {
                     selectHistoryRecord(record.historyKey());
                     historyStatusLabel.setText(value ? "Marked inventoried into POS" : "Marked as needing POS inventory");
                     inventorySyncLabel.setText("POS status: saved locally; syncing...");
-                    com.cardpricer.service.InventoryStatusSyncService.requestSync();
+                    com.cardpricer.trade.InventoryStatusSyncService.requestSync();
                 } catch (Exception failure) {
                     loadHistoryPreview();
                     JOptionPane.showMessageDialog(owner(),"Could not save POS status: " + FileSupport.errorMessage(failure),"Save failed",JOptionPane.ERROR_MESSAGE);

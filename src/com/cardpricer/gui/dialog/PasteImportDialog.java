@@ -2,8 +2,8 @@ package com.cardpricer.gui.dialog;
 
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
-import com.cardpricer.service.ScryfallApiService;
-import com.cardpricer.service.ScryfallCatalogService;
+import com.cardpricer.catalog.ScryfallApiService;
+import com.cardpricer.catalog.ScryfallCatalogService;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardCodeParser;
 import com.cardpricer.util.CardConstants;
@@ -429,14 +429,14 @@ public class PasteImportDialog extends JDialog {
                             error = e.getMessage();
                         }
                     }
-                    card = com.cardpricer.service.CardSearchService.preferStar(card, parsed, number ->
+                    card = com.cardpricer.catalog.CardSearchService.preferStar(card, parsed, number ->
                             catalog.lookup(parsed.setCode, number).orElseGet(() -> {
                                 try { return apiService.fetchCard(parsed.setCode, number); }
                                 catch (Exception e) { return null; }
                             }));
-                    com.cardpricer.service.CardKingdomPrices.shared().fill(card);
+                    com.cardpricer.pricing.CardKingdomPrices.shared().fill(card);
                     if (card != null && prefetched.add(card.getSetCode().toUpperCase(java.util.Locale.ROOT)))
-                        com.cardpricer.service.TcgConditionPrices.shared().prefetch(card); // loads in the background
+                        com.cardpricer.pricing.TcgConditionPrices.shared().prefetch(card); // loads in the background
                     // A card without a price is still imported; the trade screen asks for it.
                     FetchedResult r = new FetchedResult(parsed, card, card == null ? error : null);
                     allResults.add(r);

@@ -1,7 +1,8 @@
 package com.cardpricer.gui.panel.trade;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
-import com.cardpricer.service.*;
+import com.cardpricer.catalog.*;
+import com.cardpricer.pricing.*;
 import javax.swing.SwingUtilities;
 import java.util.concurrent.CompletableFuture;
 import com.cardpricer.util.CardCodeParser;
