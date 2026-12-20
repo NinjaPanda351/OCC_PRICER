@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * cached; the lookup never blocks the caller.
  */
 public final class CardKingdomPrices {
+    private static final System.Logger LOG = System.getLogger(CardKingdomPrices.class.getName());
     private static final String URL = "https://api.cardkingdom.com/api/v2/pricelist";
     private static final Duration MAX_AGE = Duration.ofHours(20);
     private static CardKingdomPrices instance;
@@ -57,7 +58,7 @@ public final class CardKingdomPrices {
                 if (list == null || Files.getLastModifiedTime(cache).toInstant()
                         .isBefore(Instant.now().minus(MAX_AGE))) download();
             } catch (Exception failure) {
-                System.err.println("Card Kingdom price refresh failed: " + failure.getMessage());
+                LOG.log(System.Logger.Level.WARNING, "Card Kingdom price refresh failed", failure);
             } finally {
                 refreshing.set(false);
             }

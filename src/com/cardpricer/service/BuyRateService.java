@@ -39,6 +39,7 @@ import java.util.prefs.Preferences;
  * their revision until an explicit reload, so stale saves cannot erase another writer.
  */
 public class BuyRateService {
+    private static final System.Logger LOG = System.getLogger(BuyRateService.class.getName());
 
     private static final String LOCAL_CONFIG_FILE = "buy_rates_local.json";
     private static final String SHARED_FILE       = "buy_rates.json";
@@ -379,7 +380,7 @@ public class BuyRateService {
                         obj.getBigDecimal("creditRate"),
                         obj.getBigDecimal("checkRate")));
             } catch (Exception e) {
-                System.err.println("[BuyRateService] Skipping malformed rule at index " + i);
+                LOG.log(System.Logger.Level.WARNING, "Skipping malformed rule at index " + i, e);
             }
         }
         return list;
@@ -396,7 +397,7 @@ public class BuyRateService {
                         obj.getBigDecimal("creditRate"),
                         obj.getBigDecimal("checkRate")));
             } catch (Exception e) {
-                System.err.println("[BuyRateService] Skipping malformed bounty at index " + i);
+                LOG.log(System.Logger.Level.WARNING, "Skipping malformed bounty at index " + i, e);
             }
         }
         return list;

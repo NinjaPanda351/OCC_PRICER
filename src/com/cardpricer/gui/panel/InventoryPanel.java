@@ -22,6 +22,8 @@ import java.util.List;
  */
 public class InventoryPanel extends JPanel implements ManagedPanel {
 
+    private static final System.Logger LOG = System.getLogger(InventoryPanel.class.getName());
+
     private static final String   HELP_TITLE = "Inventory Update — Help";
     private static final String[] HELP_COLS  = {"Feature", "Description"};
     private static final String[][] HELP_ROWS = {
@@ -414,7 +416,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
                     "Export failed: " + e.getMessage(),
                     "Export Error",
                     JOptionPane.ERROR_MESSAGE);
-            e.printStackTrace();
+            LOG.log(System.Logger.Level.ERROR, "Inventory export failed", e);
         }
     }
 
