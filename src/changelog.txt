@@ -1,3 +1,13 @@
+v5.0.30
+- Saving a trade with many flagged prices: the list now scrolls, so "Save anyway" and "Review" stay on screen.
+- Worn cards (LP, MP, HP, DMG) priced from TCGplayer no longer get the rare or uncommon minimum. They only keep the 10-cent minimum.
+- Bounty CSV files saved from Excel now import correctly, and a broken file shows an error instead of doing nothing.
+- The "In POS" column updates as soon as you tick "Inventoried into POS".
+- Fixed an occasional "database is locked" error the first time the app starts.
+- Trade files that could be left waiting to copy to the shared folder now copy straight away.
+- Downloading files, saving PDFs, importing and exporting no longer freeze the window.
+- Behind the scenes: the large screens were reorganised and many more automatic tests were added.
+
 v5.0.29
 - Test release to check that "Update now" installs a new version. Nothing else has changed.
 
