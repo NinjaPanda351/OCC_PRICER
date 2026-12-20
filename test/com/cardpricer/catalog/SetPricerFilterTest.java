@@ -44,6 +44,17 @@ class SetPricerFilterTest {
         return new JSONObject().put("code",code).put("name",name).put("set_type",type);
     }
 
+    @Test void leavesOutTheSetsTheShopDoesNotPrice() {
+        var codes = List.of("fbb","4bb","sum","bchr","ren","rin","dkm","cp1","cp2","cp3","w16","w17","q06","q07","itp");
+        for (String code : codes) {
+            assertFalse(SetPricerFilter.includeSet(set(code,"Any "+code,"core")),code);
+            assertFalse(SetPricerFilter.includeSet(set(code.toUpperCase(),"Any "+code,"expansion")),code);
+            assertTrue(SetCatalogService.bundled().sets().stream()
+                    .noneMatch(entry -> entry.code().equalsIgnoreCase(code) || entry.apiCode().equalsIgnoreCase(code)), code);
+        }
+        assertTrue(SetPricerFilter.includeSet(set("3ed","Revised Edition","core")));
+    }
+
     @Test void dropsPlanechaseOldUnplayableAndTokenSets() {
         for (String code : List.of("lea","leb","2ed","arn","atq","leg","drk"))
             assertFalse(SetPricerFilter.includeSet(set(code,"Old "+code,"core")),code);
@@ -59,7 +70,7 @@ class SetPricerFilterTest {
         for (String code : List.of("ugl","unh","ust","und","ounk","unk","ulst","punk","ptg","hho","cmb1","cmb2"))
             assertFalse(SetPricerFilter.includeSet(set(code,"Weird "+code,"funny")),code);
         assertFalse(SetPricerFilter.includeSet(set("ps11","Salvat 2011","box")));
-        for (String code : List.of("slz","slc","slu","q06","q07","g18"))
+        for (String code : List.of("slz","slc","slu","g18"))
             assertTrue(SetPricerFilter.includeSet(set(code,"Box "+code,"box")),code);
         assertTrue(SetPricerFilter.includeSet(set("sld","Secret Lair Drop","box")));
         assertTrue(SetPricerFilter.includeSet(set("unf","Unfinity","funny")));

@@ -45,6 +45,7 @@ public class SetCatalogService {
 
     public static Catalog bundled() {
         return new Catalog(SetList.ALL_SETS_CUSTOM_CODES.stream()
+                .filter(code -> !SetPricerFilter.notPriced(code) && !SetPricerFilter.notPriced(SetList.toScryfallCode(code)))
                 .map(code -> new Entry(code, SetList.toScryfallCode(code), "", "")).toList(),
                 Instant.EPOCH, "Bundled list; connect to update");
     }
