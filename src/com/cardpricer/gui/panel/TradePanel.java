@@ -6,7 +6,9 @@ import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.gui.dialog.CardSearchDialog;
 import com.cardpricer.gui.dialog.PasteImportDialog;
 import com.cardpricer.gui.dialog.PriceCheckDialog;
+import com.cardpricer.gui.panel.trade.BountyAwareRenderer;
 import com.cardpricer.gui.panel.trade.PaymentTypePanel;
+import com.cardpricer.gui.panel.trade.PriceInputDialog;
 import com.cardpricer.gui.panel.trade.TradeSummaryPanel;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
@@ -30,7 +32,6 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.TableColumnModelEvent;
 import javax.swing.event.TableColumnModelListener;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.ActionEvent;
@@ -124,7 +125,6 @@ public class TradePanel extends JPanel {
     private final JLabel syncStatusLabel = new JLabel("Trades saved locally; shared sync starts in the background.");
     private List<TradeItem> receivedCards;
     private List<String> cardConditions; // Track condition for each card
-    private List<BuyRateService.PayoutResult> rowPayouts;
     private boolean isRefreshingSummary = false;
 
     // Input field
@@ -189,31 +189,6 @@ public class TradePanel extends JPanel {
         } catch (Exception e) {
             return s1.compareTo(s2);
         }
-    };
-
-    /**
-     * Natural-sort comparator for the Code column: treats embedded digit runs as numbers
-     * so "TDM 2" sorts before "TDM 11" instead of after.
-     */
-    private static final java.util.Comparator<String> NATURAL_SORT_COMPARATOR = (a, b) -> {
-        int i = 0, j = 0;
-        while (i < a.length() && j < b.length()) {
-            char ca = a.charAt(i), cb = b.charAt(j);
-            if (Character.isDigit(ca) && Character.isDigit(cb)) {
-                int ni = i, nj = j;
-                while (ni < a.length() && Character.isDigit(a.charAt(ni))) ni++;
-                while (nj < b.length() && Character.isDigit(b.charAt(nj))) nj++;
-                int diff = Integer.compare(
-                        Integer.parseInt(a.substring(i, ni)),
-                        Integer.parseInt(b.substring(j, nj)));
-                if (diff != 0) return diff;
-                i = ni; j = nj;
-            } else {
-                if (ca != cb) return Character.compare(ca, cb);
-                i++; j++;
-            }
-        }
-        return (a.length() - i) - (b.length() - j);
     };
 
     /**
@@ -321,7 +296,7 @@ public class TradePanel extends JPanel {
         panelAM.put("showVintage", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                showVintageReference();
+                com.cardpricer.gui.panel.trade.VintageReferenceDialog.show(getParentWindow());
             }
         });
 
@@ -577,7 +552,7 @@ public class TradePanel extends JPanel {
             if (chosen != null && !chosen.equals(tableModel.getWorkingCondition())) tableModel.setWorkingCondition(chosen);
             cardCodeField.requestFocusInWindow();
         });
-        receivedCards = tableModel.items(); cardConditions = tableModel.conditions(); rowPayouts = tableModel.payouts();
+        receivedCards = tableModel.items(); cardConditions = tableModel.conditions();
 
         cardTable = new com.cardpricer.gui.EmptyStateTable(tableModel, "Your next trade starts here", "Add a card code above, search by name, or paste a list.");
         AppTheme.styleTable(cardTable);
@@ -640,7 +615,7 @@ public class TradePanel extends JPanel {
         cardTable.setRowSorter(sorter);
 
         // Natural sort for Code column (col 1): "TDM 2" before "TDM 11"
-        sorter.setComparator(1, NATURAL_SORT_COMPARATOR);
+        sorter.setComparator(1, com.cardpricer.gui.panel.trade.NaturalOrder.COMPARATOR);
         // Numeric price comparator for Unit Price (col 5) and Total (col 6)
         sorter.setComparator(5, PRICE_COMPARATOR);
         sorter.setComparator(6, PRICE_COMPARATOR);
@@ -942,7 +917,7 @@ public class TradePanel extends JPanel {
         undoBtn = AppTheme.secondaryButton("Undo"); undoBtn.setEnabled(false); undoBtn.setToolTipText("Undo (Ctrl+Z)");
         undoBtn.addActionListener(e -> undoLastCard());
         JButton vintage = AppTheme.secondaryButton("Vintage codes"); vintage.setToolTipText("Vintage reference (F4)");
-        vintage.addActionListener(e -> showVintageReference());
+        vintage.addActionListener(e -> com.cardpricer.gui.panel.trade.VintageReferenceDialog.show(getParentWindow()));
         JButton help = HelpButton.create();
         help.setToolTipText("Keyboard shortcuts (F1)"); help.getAccessibleContext().setAccessibleName("Keyboard shortcuts");
         help.addActionListener(e -> ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this), HELP_TITLE, HELP_COLS, HELP_ROWS));
@@ -1126,30 +1101,14 @@ public class TradePanel extends JPanel {
         if (cardCodeField.getText().isBlank()) clearPreview();
     }
 
-    /**
-     * Shows a POS-style price entry dialog.
-     * Returns the entered price, or {@code null} if the user cancelled.
-     */
+    /** @return the entered price, or {@code null} if the person cancelled */
     private BigDecimal showPriceInputDialog(String title, String message) {
-        PosMoneyField field = new PosMoneyField();
-        field.addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && field.isShowing()) {
-                SwingUtilities.invokeLater(field::requestFocusInWindow);
-            }
-        });
-        JPanel panel = new JPanel(new BorderLayout(0, 8));
-        panel.add(new JLabel("<html>" + message.replace("\n", "<br>") + "</html>"), BorderLayout.NORTH);
-        panel.add(field, BorderLayout.CENTER);
-        Window active = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        int result = showGuarded(() -> JOptionPane.showConfirmDialog(active != null ? active : getParentWindow(), panel,
-                title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE));
-        return result == JOptionPane.OK_OPTION ? field.getValue() : null;
+        return PriceInputDialog.show(getParentWindow(), title, message, guardDialogs);
     }
 
     private void promptForManualPrice(ParsedCode parsed, Entry entry) {
         BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                String.format(java.util.Locale.ROOT, "Card %s %s not found in Scryfall.\nEnter manual price:",
-                        parsed.setCode, parsed.collectorNumber));
+                PriceInputDialog.notFoundMessage(parsed));
 
         if (price == null) {
             entryDone();
@@ -1196,13 +1155,9 @@ public class TradePanel extends JPanel {
      */
     private void promptForManualPriceOnCard(Card card, Entry entry) {
         boolean isFoil = "F".equals(entry.finish()) || "E".equals(entry.finish()) || "S".equals(entry.finish());
-        String finishType = "E".equals(entry.finish()) ? "etched"
-                : "S".equals(entry.finish()) ? "surge foil"
-                : isFoil ? "foil" : "normal";
-
         BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                String.format(java.util.Locale.ROOT, "Card '%s' has no %s price listed.\nEnter manual price:",
-                        card.getName(), finishType) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, entry.finish()));
+                PriceInputDialog.unlistedPriceMessage(card, entry.finish(),
+                        com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, entry.finish())));
 
         if (price == null) {
             entryDone();
@@ -1230,58 +1185,17 @@ public class TradePanel extends JPanel {
      * Prompts user to add a misc card with custom name and price
      */
     private void promptForMiscCard() {
-        // Create a dialog for misc card entry
-        JPanel panel = new JPanel(new GridBagLayout());
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(5, 5, 5, 5);
-        gbc.anchor = GridBagConstraints.WEST;
-        gbc.fill = GridBagConstraints.HORIZONTAL;
+        var entered = com.cardpricer.gui.panel.trade.MiscCardDialog.show(getParentWindow());
 
-        JTextField nameField = new JTextField(30);
-        PosMoneyField priceField = new PosMoneyField();
-
-        // Auto-focus the name field when the dialog becomes visible
-        nameField.addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && nameField.isShowing()) {
-                SwingUtilities.invokeLater(nameField::requestFocusInWindow);
-            }
-        });
-
-        // Enter in name field moves focus to price field (does not submit yet)
-        nameField.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-                    priceField.requestFocusInWindow();
-                    e.consume();
-                }
-            }
-        });
-
-        gbc.gridx = 0; gbc.gridy = 0;
-        panel.add(new JLabel("Card Name:"), gbc);
-
-        gbc.gridx = 1;
-        panel.add(nameField, gbc);
-
-        gbc.gridx = 0; gbc.gridy = 1;
-        panel.add(new JLabel("Price:"), gbc);
-
-        gbc.gridx = 1;
-        panel.add(priceField, gbc);
-
-        int result = JOptionPane.showConfirmDialog(getParentWindow(), panel,
-                "Add Misc Card", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-
-        if (result != JOptionPane.OK_OPTION) {
+        if (entered == null) {
             cardCodeField.setText("");
             clearPreview();
             cardCodeField.requestFocusInWindow();
             return;
         }
 
-        String cardName = nameField.getText().trim();
-        BigDecimal price = priceField.getValue();
+        String cardName = entered.name();
+        BigDecimal price = entered.price();
 
         if (cardName.isEmpty()) {
             cardName = "Misc Magic Card";
@@ -1426,7 +1340,8 @@ public class TradePanel extends JPanel {
 
         // Feature 7: high-value confirmation — pause and verify before adding
         if (roundedPrice.compareTo(VintageUtil.HIGH_VALUE_THRESHOLD) >= 0) {
-            if (!confirmHighValueAdd(card, roundedPrice, finish)) {
+            if (imagePopup != null) imagePopup.hide();
+            if (!com.cardpricer.gui.panel.trade.HighValueDialog.confirm(getParentWindow(), card, roundedPrice, finish, guardDialogs)) {
                 return false;
             }
         }
@@ -1574,13 +1489,8 @@ public class TradePanel extends JPanel {
     java.util.function.BiFunction<Card, String, BigDecimal> priceAsker = this::askForPrice;
 
     private BigDecimal askForPrice(Card card, String finish) {
-        String finishName = switch (finish) { case "F" -> "foil"; case "E" -> "etched"; case "S" -> "surge foil"; default -> "normal"; };
-        String reason = com.cardpricer.util.SecretLair.needsLookUp(card, finish)
-                ? com.cardpricer.util.SecretLair.LOOK_UP : "No price is listed.";
-        return showPriceInputDialog("Price Needed", card.getName() + " (" + finishName + ", "
-                + card.getSetCode() + " " + card.getCollectorNumber() + ")\n" + reason + "\n"
-                + com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finish)
-                + "\nEnter price, or Cancel to leave this card out:");
+        return showPriceInputDialog("Price Needed", PriceInputDialog.neededPriceMessage(card, finish,
+                com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finish)));
     }
 
     private void showPasteImportDialog() {
@@ -2086,142 +1996,6 @@ public class TradePanel extends JPanel {
         return SwingUtilities.getWindowAncestor(this);
     }
 
-    /** Opens the vintage set reference dialog via the shared ShortcutHelpDialog infrastructure. */
-    private void showVintageReference() {
-        ShortcutHelpDialog.show(getParentWindow(),
-                "Vintage Set Reference  —  Codes & Name Shortcuts",
-                VintageUtil.REF_COLUMNS, VintageUtil.REF_ROWS);
-    }
-
-    /**
-     * Shows a modal confirmation dialog for high-value cards.
-     * Loads the card image asynchronously inside the dialog while the user reviews.
-     *
-     * @param card  the card about to be added
-     * @param price the computed rounded price
-     * @return {@code true} if the user confirmed; {@code false} to cancel
-     */
-    private boolean confirmHighValueAdd(Card card, BigDecimal price, String finish) {
-        if (imagePopup != null) imagePopup.hide();
-        JDialog dialog = new JDialog(getParentWindow(),
-                "Verify High-Value Card", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-
-        JPanel main = new JPanel(new BorderLayout(14, 10));
-        main.setBorder(new EmptyBorder(16, 16, 12, 16));
-
-        // ── Left: card image ──────────────────────────────────────────────────
-        int imgW = 200;
-        int imgH = (int) (imgW * 1.396);
-        JLabel imgLabel = new JLabel("<html><center style='color:gray;'>Loading…</center></html>",
-                SwingConstants.CENTER);
-        imgLabel.setPreferredSize(new Dimension(imgW, imgH));
-        imgLabel.setBorder(BorderFactory.createLineBorder(new Color(80, 80, 80)));
-
-        if (card.getImageUrl() != null) {
-            final String imgUrl = card.getImageUrl();
-            SwingWorker<ImageIcon, Void> verificationImage = new SwingWorker<>() {
-                @Override protected ImageIcon doInBackground() throws Exception {
-                    java.awt.image.BufferedImage raw = com.cardpricer.service.CardImageLoader.read(imgUrl);
-                    if (raw == null) return null;
-                    int h = raw.getHeight() * imgW / raw.getWidth();
-                    return new ImageIcon(raw.getScaledInstance(imgW, h, java.awt.Image.SCALE_SMOOTH));
-                }
-                @Override protected void done() {
-                    if (isCancelled() || !dialog.isDisplayable()) return;
-                    try {
-                        ImageIcon icon = get();
-                        if (icon != null) {
-                            imgLabel.setIcon(icon);
-                            imgLabel.setText(null);
-                            imgLabel.setPreferredSize(null);
-                            dialog.pack();
-                        }
-                    } catch (Exception ignored) {}
-                }
-            };
-            dialog.addWindowListener(new java.awt.event.WindowAdapter() {
-                @Override public void windowClosed(java.awt.event.WindowEvent event) { verificationImage.cancel(true); }
-            });
-            com.cardpricer.service.TaskCoordinator.execute(verificationImage);
-        }
-
-        // ── Centre: card info ─────────────────────────────────────────────────
-        JPanel info = new JPanel();
-        info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-        info.setBorder(new EmptyBorder(0, 10, 0, 0));
-
-        JLabel warnLabel = new JLabel("High-Value Card — Please Verify");
-        warnLabel.setFont(warnLabel.getFont().deriveFont(Font.BOLD, 13f));
-        warnLabel.setForeground(new Color(180, 100, 0));
-
-        JLabel nameLabel = new JLabel(card.getName());
-        nameLabel.setFont(nameLabel.getFont().deriveFont(Font.BOLD, 18f));
-
-        String setInfo = card.getSetCode() + "  #" + card.getCollectorNumber();
-        if (card.isReserved()) setInfo += "  [Reserved List]";
-        JLabel setLabel = new JLabel(setInfo);
-        setLabel.setForeground(UIManager.getColor("Label.disabledForeground"));
-
-        JLabel priceLabel = new JLabel(String.format(java.util.Locale.ROOT, "Market Value:  $%.2f", price));
-        priceLabel.setFont(priceLabel.getFont().deriveFont(Font.BOLD, 22f));
-        priceLabel.setForeground(new Color(0, 140, 0));
-
-        JLabel promptLabel = new JLabel(
-                "<html>Physically verify the card before adding it to this trade.</html>");
-        promptLabel.setFont(promptLabel.getFont().deriveFont(Font.PLAIN, 12f));
-
-        info.add(warnLabel);
-        info.add(Box.createVerticalStrut(10));
-        info.add(nameLabel);
-        info.add(Box.createVerticalStrut(4));
-        info.add(setLabel);
-        info.add(Box.createVerticalStrut(14));
-        info.add(priceLabel);
-        info.add(Box.createVerticalStrut(10));
-        JLabel evidenceLabel = new JLabel("<html><div style='width:260px'>"
-                + com.cardpricer.service.PriceEvidence.of(card, finish, false).html() + "</div></html>");
-        evidenceLabel.setFont(evidenceLabel.getFont().deriveFont(Font.PLAIN, 12f));
-        info.add(evidenceLabel);
-        info.add(Box.createVerticalStrut(10));
-        info.add(promptLabel);
-
-        // ── Bottom: buttons ───────────────────────────────────────────────────
-        boolean[] confirmed = {false};
-
-        JButton addBtn = new JButton("Add to Trade");
-
-        addBtn.putClientProperty("JButton.buttonType", "roundRect");
-        addBtn.addActionListener(e -> { confirmed[0] = true; dialog.dispose(); });
-
-        JButton cancelBtn = new JButton("Cancel");
-
-        cancelBtn.putClientProperty("JButton.buttonType", "roundRect");
-        cancelBtn.addActionListener(e -> dialog.dispose());
-
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        buttons.add(cancelBtn);
-        buttons.add(addBtn);
-
-        main.add(imgLabel,  BorderLayout.WEST);
-        main.add(info,      BorderLayout.CENTER);
-        main.add(buttons,   BorderLayout.SOUTH);
-
-        dialog.setContentPane(main);
-        dialog.getRootPane().setDefaultButton(addBtn);
-        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
-            @Override public void windowOpened(java.awt.event.WindowEvent event) {
-                addBtn.requestFocusInWindow();
-            }
-        });
-        dialog.pack();
-        dialog.setMinimumSize(new Dimension(500, 300));
-        dialog.setLocationRelativeTo(getParentWindow());
-        showGuarded(() -> { dialog.setVisible(true); return null; }); // blocks until closed (modal)
-
-        return confirmed[0];
-    }
-
     private CardImagePopup getImagePopup() {
         if (imagePopup == null) {
             imagePopup = new CardImagePopup(SwingUtilities.getWindowAncestor(this));
@@ -2401,7 +2175,9 @@ public class TradePanel extends JPanel {
                     try {
                         Card fetched = apiService.fetchCard(stub.getSetCode(), stub.getCollectorNumber());
                         stub.setImageUrl(fetched.getImageUrl());
-                    } catch (Exception ignored) {}
+                    } catch (com.cardpricer.exception.ScryfallApiException | RuntimeException ignored) {
+                        // The row keeps working without a picture.
+                    }
                     try { Thread.sleep(110); } catch (InterruptedException ignored) { break; }
                 }
                 return null;
@@ -2442,61 +2218,6 @@ public class TradePanel extends JPanel {
         } catch(RuntimeException failure) {
             draftSaveStatus.setText("Draft not saved");draftSaveStatus.setToolTipText(failure.getMessage());
             throw failure;
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // F1+F2: Bounty-aware row tint renderer
-    // -------------------------------------------------------------------------
-
-    /**
-     * Renders table cells with a gold background for rows whose payout came from a bounty override.
-     */
-    private class BountyAwareRenderer extends DefaultTableCellRenderer {
-        @Override
-        public Component getTableCellRendererComponent(JTable table, Object value,
-                boolean isSelected, boolean hasFocus, int row, int column) {
-            Component c = super.getTableCellRendererComponent(
-                    table, value, isSelected, hasFocus, row, column);
-            setToolTipText(null);
-            if (table.convertColumnIndexToModel(column) == 3) {
-                int line = table.convertRowIndexToModel(row);
-                var quote = line >= 0 && line < tableModel.getRowCount() ? tableModel.quoteAt(line) : null;
-                if (quote != null && quote.basis() != com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT) {
-                    if (quote.flagged()) setText(getText() + "  \u26A0");
-                    setToolTipText("<html><div style='width:280px'>" + (quote.flagged() ? "<b>Check this price.</b><br>" : "") + quote.note() + "</div></html>");
-                }
-            }
-            if (table.convertColumnIndexToModel(column) == 5) {
-                int line = table.convertRowIndexToModel(row);
-                if (line >= 0 && line < tableModel.getRowCount()) {
-                    TradeItem item = tableModel.items().get(line);
-                    String condition = tableModel.conditions().get(line);
-                    boolean manual = item.getManualPrice() != null && condition.equals(item.getManualCondition());
-                    var evidence = com.cardpricer.service.PriceEvidence.of(item.getCard(), item.getFinishType(), manual);
-                    var conditionQuote = tableModel.quoteAt(line);
-                    String conditionNote = conditionQuote == null || conditionQuote.basis() == com.cardpricer.service.ConditionPricing.Basis.NEAR_MINT
-                            ? "" : "<br><br><b>Condition price</b><br>" + conditionQuote.note();
-                    String buy = com.cardpricer.gui.panel.trade.TradeFlags.buyRateReason(tableModel.payouts().get(line) == null ? null
-                            : tableModel.payouts().get(line).creditPayout(), com.cardpricer.service.CardKingdomPrices.shared().retail(item.getCard(), item.getFinishType()));
-                    String buyNote = buy == null ? "" : "<br><br><b>" + buy + "</b>";
-                    setToolTipText("<html><div style='width:280px'>" + evidence.html() + conditionNote + buyNote + "</div></html>");
-                    if (evidence.warns() || buy != null) setText(getText() + "  \u26A0");
-                }
-            }
-            if (!isSelected) {
-                int modelRow = table.convertRowIndexToModel(row);
-                if (modelRow >= 0 && modelRow < rowPayouts.size()
-                        && rowPayouts.get(modelRow) != null
-                        && rowPayouts.get(modelRow).isBounty()) {
-                    c.setBackground(new Color(42, 122, 122));
-                    c.setForeground(Color.WHITE);
-                } else {
-                    c.setBackground(table.getBackground());
-                    c.setForeground(table.getForeground());
-                }
-            }
-            return c;
         }
     }
 }
