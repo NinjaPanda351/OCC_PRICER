@@ -44,7 +44,8 @@ public final class SharedFolderSyncService {
             try {
                 Path source=Path.of(job.source),destination=Path.of(job.destination);
                 if(deletions.contains("",source.getFileName().toString())) status="deleted";
-                else status=TradeDeletionService.withSharedLock(destination.getParent(),()->{
+                // The other background sync holds this lock briefly; giving up would defer the copy by the backoff.
+                else status=TradeDeletionService.withSharedLock(destination.getParent(),java.time.Duration.ofSeconds(10),()->{
                     if(deletions.contains("",source.getFileName().toString())
                             || TradeDeletionService.isSharedDeleted(destination.getParent(),null,destination.getFileName().toString())) return "deleted";
                     if (!Files.isDirectory(destination.getParent())) throw new IOException("Shared folder unavailable");
