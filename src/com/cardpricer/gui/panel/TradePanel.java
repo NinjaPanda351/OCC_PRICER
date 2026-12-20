@@ -6,22 +6,18 @@ import com.cardpricer.gui.dialog.CardSearchDialog;
 import com.cardpricer.gui.dialog.PasteImportDialog;
 import com.cardpricer.gui.dialog.PriceCheckDialog;
 import com.cardpricer.gui.panel.trade.PaymentTypePanel;
-import com.cardpricer.gui.panel.trade.PriceInputDialog;
+import com.cardpricer.gui.panel.trade.TradeCardEntry;
 import com.cardpricer.gui.panel.trade.TradeSummaryPanel;
 import com.cardpricer.gui.panel.trade.TradeTableView;
 import com.cardpricer.model.Card;
-import com.cardpricer.model.ParsedCode;
 import com.cardpricer.model.TradeItem;
 import com.cardpricer.service.BuyRateService;
-import com.cardpricer.service.PricingService;
 import com.cardpricer.service.ScryfallApiService;
 import com.cardpricer.service.ScryfallCatalogService;
 import com.cardpricer.service.TradeReceivingExportService;
 import com.cardpricer.service.TradeSessionService;
 import com.cardpricer.util.AppTheme;
-import com.cardpricer.util.CardCodeParser;
 import com.cardpricer.util.CardConstants;
-import com.cardpricer.util.VintageUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -52,8 +48,8 @@ import java.util.List;
  *   <li>{@code misc} or {@code MTG misc} — manual entry with custom name and price</li>
  * </ul>
  *
- * <p>Prices are fetched from the Scryfall API, rounded via {@link com.cardpricer.service.PricingService},
- * and can be exported to a POS CSV file or saved as a plain-text trade receipt.
+ * <p>{@link TradeCardEntry} takes a typed code to a priced row. Prices are fetched from the Scryfall API, rounded
+ * via {@link com.cardpricer.service.PricingService}, and can be exported to a POS CSV file or saved as a plain-text trade receipt.
  * Keyboard shortcuts: {@code Ctrl+F}/{@code F2} = search by name, {@code Numpad +} = duplicate row,
  * {@code Ctrl+Z} = undo last add, {@code F1} = shortcut help.
  */
@@ -89,7 +85,6 @@ public class TradePanel extends JPanel {
     };
 
     private final ScryfallApiService apiService;
-    private final PricingService pricingService = new PricingService();
     private final BuyRateService buyRateService = new BuyRateService();
     private int lastKnownBuyRateGen = BuyRateService.getSaveGeneration();
 
@@ -102,13 +97,10 @@ public class TradePanel extends JPanel {
     private final JLabel editingLabel = new JLabel();
     private final JButton cancelEditButton = new JButton("Cancel edit");
     private long draftGeneration;
-    private long previewGeneration;
     private com.cardpricer.gui.panel.trade.TradeEntryPresenter entryPresenter;
+    private final TradeCardEntry cardEntry = new TradeCardEntry(entryHost(), () -> entryPresenter);
     private boolean batchingCards;
     private JComboBox<String> workingConditionCombo;
-    /** The code whose condition "New cards" is showing, from a name search or typed after it; another code goes back to NM. */
-    private String conditionCode;
-    private boolean conditionTyped;
     private javax.swing.Timer syncTimer;
     private final JLabel syncStatusLabel = new JLabel("Trades saved locally; shared sync starts in the background.");
     private List<TradeItem> receivedCards;
@@ -142,14 +134,6 @@ public class TradePanel extends JPanel {
     private JTextField customerNameField;
     private JTextField driversLicenseField;
     private JTextField checkNumberField;
-
-    // Preview card
-    private Card previewCard;
-    private String lastPreviewCode; // Track what code the preview is showing
-    private String previewFinish;
-    /** Stores the raw set code from the user's input (e.g. "plst") to distinguish
-     *  PLST entries so the table can show "PLST ARB 1" while saving "ARB 1". */
-    private String previewOriginalSetCode = "";
 
     private String lastSavedTxtPath = null;
     private JButton saveExportBtn;
@@ -426,7 +410,7 @@ public class TradePanel extends JPanel {
         cardCodeField.setToolTipText(instructionLabel.getToolTipText());
         JButton addCardButton = AppTheme.primaryButton("Add card");
         addCardButton.setIcon(new com.cardpricer.gui.AppIcon(com.cardpricer.gui.AppIcon.Kind.PLUS, 17));
-        addCardButton.addActionListener(e -> fetchPreviewAndAdd());
+        addCardButton.addActionListener(e -> cardEntry.fetchPreviewAndAdd());
         inputPanel.add(addCardButton, BorderLayout.EAST);
         workingConditionCombo = new JComboBox<>(CardConstants.CONDITIONS);
         workingConditionCombo.setToolTipText("Condition for the next card added from the code field. Goes back to NM after each card.");
@@ -434,8 +418,8 @@ public class TradePanel extends JPanel {
         workingConditionPanel.add(AppTheme.mutedLabel("New cards:"));
         workingConditionPanel.add(workingConditionCombo);
         cardCodeField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            public void insertUpdate(javax.swing.event.DocumentEvent e) { SwingUtilities.invokeLater(TradePanel.this::followTypedCondition); }
-            public void removeUpdate(javax.swing.event.DocumentEvent e) { SwingUtilities.invokeLater(TradePanel.this::followTypedCondition); }
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { SwingUtilities.invokeLater(cardEntry::followTypedCondition); }
+            public void removeUpdate(javax.swing.event.DocumentEvent e) { SwingUtilities.invokeLater(cardEntry::followTypedCondition); }
             public void changedUpdate(javax.swing.event.DocumentEvent e) {}
         });
         inputPanel.add(workingConditionPanel, BorderLayout.WEST);
@@ -462,28 +446,15 @@ public class TradePanel extends JPanel {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
                     if (!enterPressed) return;
                     enterPressed = false;
-                    // Format first, then search and add
-                    String input = cardCodeField.getText();
-                    String[] split = CardCodeParser.splitCondition(input);
-                    ParsedCode parsed = CardCodeParser.parse(split[0]);
-                    if (parsed != null) {
-                        String formatted = CardCodeParser.format(parsed);
-                        cardCodeField.setText(split[1].isEmpty() ? formatted : formatted + " " + split[1].toLowerCase(java.util.Locale.ROOT));
-                    }
-
-                    // A preview of exactly this code and finish can be added without another lookup
-                    if (previewCard != null && parsed != null
-                            && CardCodeParser.format(parsed).equals(lastPreviewCode)) {
-                        submitPreview();
-                    } else {
-                        fetchPreviewAndAdd();
-                    }
+                    // Format first, then search and add; a preview of exactly this code needs no other lookup
+                    if (cardEntry.formatTypedCode()) submitPreview();
+                    else cardEntry.fetchPreviewAndAdd();
                 } else if ((e.getKeyCode() == KeyEvent.VK_F && e.isControlDown()) ||
                         e.getKeyCode() == KeyEvent.VK_F2) {
                     // Ctrl+F or F2 to open search dialog
                     openSearchDialog();
                 } else {
-                    schedulePreview();
+                    cardEntry.schedulePreview();
                 }
             }
         });
@@ -599,400 +570,43 @@ public class TradePanel extends JPanel {
     }
 
     // -------------------------------------------------------------------------
-    // Preview
+    // Card entry
     // -------------------------------------------------------------------------
 
-    private Timer previewTimer;
-
-    private void schedulePreview() {
-        entryPresenter.cancel();
-        if (previewTimer != null) {
-            previewTimer.stop();
-        }
-
-        previewTimer = new Timer(com.cardpricer.service.CardSearchService.TYPING_DELAY_MS, e -> fetchPreview());
-        previewTimer.setRepeats(false);
-        previewTimer.start();
-    }
-
-    /** The code in the field without any condition typed after it. */
-    private ParsedCode typedCode() {
-        return CardCodeParser.parse(CardCodeParser.splitCondition(cardCodeField.getText())[0]);
-    }
-
-    private void fetchPreview() {
-        ParsedCode parsed=typedCode();
-        if (parsed==null) {entryPresenter.cancel();clearPreview();return;}
-        String request=CardCodeParser.format(parsed);
-        entryPresenter.lookup(parsed,card -> {
-            ParsedCode current=typedCode();
-            if (current==null || !CardCodeParser.format(current).equals(request))return;
-            lastPreviewCode=request;previewOriginalSetCode=parsed.setCode;displayPreview(card,com.cardpricer.service.CardSearchService.printedFinish(card,parsed.finish));
-        },failure -> clearPreview());
-    }
-
-    /** A card the person has entered and not yet seen in the table. */
-    private record Entry(String input, String setCode, String finish, String condition, long generation) {
-        Entry printedAs(Card card) {
-            return new Entry(input, setCode, com.cardpricer.service.CardSearchService.printedFinish(card, finish), condition, generation);
-        }
-    }
-
-    private void followTypedCondition() {
-        String[] split = CardCodeParser.splitCondition(cardCodeField.getText());
-        if (!split[1].isEmpty()) {
-            workingConditionCombo.setSelectedItem(split[1]);
-            conditionCode = split[0];
-            conditionTyped = true;
-        } else if (conditionCode != null && (conditionTyped || !sameCode(conditionCode, split[0]))) {
-            conditionCode = null;
-            workingConditionCombo.setSelectedItem("NM");
-        }
-    }
-
-    private static boolean sameCode(String first, String second) {
-        var a = CardCodeParser.parse(first);
-        var b = CardCodeParser.parse(second);
-        return a == null || b == null ? first.equalsIgnoreCase(second) : CardCodeParser.format(a).equals(CardCodeParser.format(b));
-    }
-
-    /** Takes the code out of the field so the next one can be typed while this one is looked up. */
-    private Entry takeEntry(String setCode, String finish) {
-        if (previewTimer != null) previewTimer.stop();
-        String typedCondition = CardCodeParser.splitCondition(cardCodeField.getText())[1];
-        var entry = new Entry(cardCodeField.getText(), setCode, finish,
-                typedCondition.isEmpty() ? tableModel.getWorkingCondition() : typedCondition, draftGeneration);
-        workingConditionCombo.setSelectedItem("NM"); // a chosen condition is for this card only
-        conditionCode = null;
-        cardCodeField.setText("");
-        clearPreview();
-        cardCodeField.requestFocusInWindow();
-        return entry;
-    }
-
-    private void submitPreview() {
-        Card ready = previewCard;
-        Entry entry = takeEntry(previewOriginalSetCode, previewFinish);
-        boolean[] immediate = {true};
-        entryPresenter.submit(ready, card -> deliver(!immediate[0], () -> {
-            if (!addCard(card, entry.printedAs(card))) restoreInput(entry);
-        }));
-        immediate[0] = false;
+    private TradeCardEntry.Host entryHost() {
+        return new TradeCardEntry.Host() {
+            @Override public String codeText() { return cardCodeField.getText(); }
+            @Override public void typeCode(String text) { cardCodeField.setText(text); }
+            @Override public void focusCodeField() { cardCodeField.requestFocusInWindow(); }
+            @Override public void chooseCondition(String condition) { workingConditionCombo.setSelectedItem(condition); }
+            @Override public void showPreview(String text) { cardPreviewLabel.setText(text); }
+            @Override public void colorPreview(Color color) { cardPreviewLabel.setForeground(color); }
+            @Override public String workingCondition() { return tableModel.getWorkingCondition(); }
+            @Override public long draftGeneration() { return draftGeneration; }
+            @Override public void enteredCard(TradeItem item, BigDecimal price, String condition) {
+                addEnteredCard(item, price, condition);
+            }
+            @Override public void cardLine(TradeItem item, BigDecimal price) { addCardLine(item, price); }
+            @Override public Window window() { return getParentWindow(); }
+            @Override public boolean guardDialogs() { return guardDialogs; }
+            @Override public void guardDialogs(boolean guard) { guardDialogs = guard; }
+            @Override public void showLookupError(String message) { lookupError.accept(message); }
+            @Override public void openSearch(String text) { openSearchDialog(text); }
+            @Override public void hideCardImage() { tableView.hideCardImage(); }
+        };
     }
 
     /** True while handling a result the person was not waiting on; its dialogs ignore keys still being typed. */
     private boolean guardDialogs;
 
-    private void deliver(boolean arrivedLater, Runnable handling) {
-        boolean previous = guardDialogs;
-        guardDialogs = arrivedLater;
-        try { handling.run(); }
-        finally { guardDialogs = previous; }
-    }
-
-    private <T> T showGuarded(java.util.function.Supplier<T> dialog) {
-        return com.cardpricer.gui.panel.trade.QuietKeyGate.during(guardDialogs, dialog);
-    }
-
-    private void warnInvalidPrice() {
-        showGuarded(() -> {
-            JOptionPane.showMessageDialog(getParentWindow(),
-                    "Price must be greater than $0.00", "Invalid Price", JOptionPane.WARNING_MESSAGE);
-            return null;
-        });
-    }
-
-    private void fetchPreviewAndAdd() {
-        if (previewTimer != null) previewTimer.stop();
-        String input=cardCodeField.getText();
-        if (input==null || input.isBlank())return;
-        if (input.trim().matches("(?i)(?:misc|mtg\\s+misc)")) {promptForMiscCard();return;}
-        String[] split=CardCodeParser.splitCondition(input);
-        ParsedCode parsed=CardCodeParser.parse(split[0]);
-        // "tdm ugin mp" is a name search with a condition, not a code.
-        if (parsed==null && !split[1].isEmpty()) {openSearchDialog(input);return;}
-        if (parsed==null) {JOptionPane.showMessageDialog(getParentWindow(),"Use SET NUMBER, with optional F/E/S finish.");return;}
-        Entry entry=takeEntry(parsed.setCode,parsed.finish);
-        cardPreviewLabel.setText("Loading "+entry.input()+"...");
-        entryPresenter.submit(parsed,card -> deliver(true, () -> {
-            Entry printed=entry.printedAs(card);
-            if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card,printed.finish())) promptForManualPriceOnCard(card,printed);
-            else if (!addCard(card,printed)) restoreInput(entry);
-        }),failure -> deliver(true, () -> {
-            if (failure.getMessage()!=null && failure.getMessage().contains("not found"))promptForManualPrice(parsed,entry);
-            else {
-                showGuarded(() -> { lookupError.accept("Card lookup failed for "+entry.input()+": "+failure.getMessage()); return null; });
-                restoreInput(entry);
-            }
-        }));
-    }
-
     /** Shows a failed lookup; replaced in tests. */
     java.util.function.Consumer<String> lookupError =
             message -> JOptionPane.showMessageDialog(getParentWindow(), message);
 
-    /** Puts an entry that was not added back for correction, unless something newer is being typed. */
-    private void restoreInput(Entry entry) {
-        if (cardCodeField.getText().isBlank()) {
-            cardCodeField.setText(entry.input());
-            workingConditionCombo.setSelectedItem(entry.condition());
-            cardPreviewLabel.setText("Not added: " + entry.input());
-        }
-    }
+    private void submitPreview() { cardEntry.submitPreview(); }
 
-    /** Resets the preview line after an entry, leaving alone whatever is being typed now. */
-    private void entryDone() {
-        if (cardCodeField.getText().isBlank()) clearPreview();
-    }
-
-    /** @return the entered price, or {@code null} if the person cancelled */
-    private BigDecimal showPriceInputDialog(String title, String message) {
-        return PriceInputDialog.show(getParentWindow(), title, message, guardDialogs);
-    }
-
-    private void promptForManualPrice(ParsedCode parsed, Entry entry) {
-        BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                PriceInputDialog.notFoundMessage(parsed));
-
-        if (price == null) {
-            entryDone();
-            return;
-        }
-
-        if (price.compareTo(BigDecimal.ZERO) <= 0) {
-            warnInvalidPrice();
-            entryDone();
-            return;
-        }
-        if (entry.generation() != draftGeneration) return;
-
-        String code = parsed.setCode + " " + parsed.collectorNumber;
-        if (!parsed.finish.isEmpty()) {
-            code += parsed.finish;
-        }
-
-        // Add to table with NM condition by default
-
-        // Create a dummy TradeItem to keep receivedCards in sync
-        Card miscCard = new Card();
-        miscCard.setName("Misc Magic Card");
-        miscCard.setSetCode("MISC");
-        miscCard.setCollectorNumber("1");
-        miscCard.setRarity("common");
-        miscCard.setPrice(price.toString());
-
-        TradeItem item = new TradeItem(miscCard, false, 1);
-        tableModel.addTrade(item, "NM", price);
-
-        refreshSummary();
-
-        // Auto-highlight and scroll to the newly added row
-        int viewRow = cardTable.convertRowIndexToView(tableModel.getRowCount() - 1);
-        cardTable.setRowSelectionInterval(viewRow, viewRow);
-        cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
-
-        entryDone();
-    }
-
-    /**
-     * Prompts user for manual price when card exists but has no price
-     */
-    private void promptForManualPriceOnCard(Card card, Entry entry) {
-        boolean isFoil = "F".equals(entry.finish()) || "E".equals(entry.finish()) || "S".equals(entry.finish());
-        BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                PriceInputDialog.unlistedPriceMessage(card, entry.finish(),
-                        com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, entry.finish())));
-
-        if (price == null) {
-            entryDone();
-            return;
-        }
-
-        if (price.compareTo(BigDecimal.ZERO) <= 0) {
-            warnInvalidPrice();
-            entryDone();
-            return;
-        }
-
-        // Keep an explicit price for the selected finish.
-        if ("E".equals(entry.finish())) { card.setEtchedPrice(price.toString()); }
-        else if (isFoil) {
-            card.setFoilPrice(price.toString());
-        } else {
-            card.setPrice(price.toString());
-        }
-
-        if (!addCard(card, entry)) restoreInput(entry);
-    }
-
-    /**
-     * Prompts user to add a misc card with custom name and price
-     */
-    private void promptForMiscCard() {
-        var entered = com.cardpricer.gui.panel.trade.MiscCardDialog.show(getParentWindow());
-
-        if (entered == null) {
-            cardCodeField.setText("");
-            clearPreview();
-            cardCodeField.requestFocusInWindow();
-            return;
-        }
-
-        String cardName = entered.name();
-        BigDecimal price = entered.price();
-
-        if (cardName.isEmpty()) {
-            cardName = "Misc Magic Card";
-        }
-
-        if (price.compareTo(BigDecimal.ZERO) <= 0) {
-            JOptionPane.showMessageDialog(getParentWindow(),
-                    "Price must be greater than $0.00",
-                    "Invalid Price",
-                    JOptionPane.WARNING_MESSAGE);
-            cardCodeField.setText("");
-            clearPreview();
-            cardCodeField.requestFocusInWindow();
-            return;
-        }
-
-        // Add to table with NM condition by default
-
-        // Create a dummy TradeItem to keep receivedCards in sync
-        Card miscCard = new Card();
-        miscCard.setName(cardName);
-        miscCard.setSetCode("MISC");
-        miscCard.setCollectorNumber("1");
-        miscCard.setRarity("common");
-        miscCard.setPrice(price.toString());
-
-        TradeItem item = new TradeItem(miscCard, false, 1);
-        tableModel.addTrade(item, "NM", price);
-
-        refreshSummary();
-
-        // Auto-highlight and scroll to the newly added row
-        int viewRow = cardTable.convertRowIndexToView(tableModel.getRowCount() - 1);
-        cardTable.setRowSelectionInterval(viewRow, viewRow);
-        cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
-
-        cardCodeField.setText("");
-        clearPreview();
-        cardCodeField.requestFocusInWindow();
-    }
-
-    private void displayPreview(Card card, String finish) {
-        previewCard = card;
-        previewFinish = finish;
-
-        StringBuilder text = new StringBuilder();
-        text.append(card.getName());
-
-        BigDecimal price;
-        String finishName;
-
-        if ("F".equals(finish)) {
-            price = card.getFoilPriceAsBigDecimal();
-            finishName = "Foil";
-        } else if ("E".equals(finish)) {
-            price = card.getEtchedPriceAsBigDecimal();
-            finishName = "Etched";
-        } else if ("S".equals(finish)) {
-            price = card.getFoilPriceAsBigDecimal();
-            finishName = "Surge Foil";
-        } else {
-            price = card.getPriceAsBigDecimal();
-            finishName = "Normal";
-        }
-
-        BigDecimal roundedPrice = pricingService.applyPricingRules(price, card.getRarity());
-
-        text.append(String.format(java.util.Locale.ROOT, " (%s) - $%.2f [%s %s]",
-                finishName, roundedPrice, card.getSetCode(), CardCodeParser.capitalize(card.getRarity())));
-
-        if (com.cardpricer.util.SecretLair.needsLookUp(card, finish)) text.append(" — LOOK UP PRICE");
-        else if (card.isCardKingdomPrice(finish)) text.append(" — Card Kingdom price");
-
-        cardPreviewLabel.setText(text.toString());
-        cardPreviewLabel.setForeground(price.compareTo(BigDecimal.ZERO) > 0 ?
-                new Color(0, 120, 0) : Color.RED);
-    }
-
-    private void clearPreview() {
-        previewCard = null;
-        previewFinish = null;
-        lastPreviewCode = null;
-        previewOriginalSetCode = "";
-        cardPreviewLabel.setText("Enter a card code above...");
-        cardPreviewLabel.setForeground(UIManager.getColor("Label.foreground"));
-    }
-
-    // -------------------------------------------------------------------------
-    // Card management
-    // -------------------------------------------------------------------------
-
-    /** @return {@code false} if a price or confirmation was declined, so nothing was added */
-    private boolean addCard(Card chosen, Entry entry) {
-        String finish = entry.finish() == null ? "" : entry.finish();
-        boolean isFoil = "F".equals(finish) || "E".equals(finish) || "S".equals(finish);
-
-        // Check if price is available, if not prompt for manual entry
-        boolean lookUp = com.cardpricer.util.SecretLair.needsLookUp(chosen, finish);
-        if (("F".equals(finish) || "S".equals(finish)) && (lookUp || !chosen.hasFoilPrice())) {
-            String finishLabel = "S".equals(finish) ? "surge foil" : "foil";
-            BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                    lookUp ? chosen.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
-                            : String.format(java.util.Locale.ROOT, "Card '%s' has no %s price available.\nEnter manual price:",
-                            chosen.getName(), finishLabel)
-                            + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(chosen, finish));
-            if (price == null) return false;
-            if (price.compareTo(BigDecimal.ZERO) <= 0) {
-                warnInvalidPrice();
-                return false;
-            }
-            chosen.setFoilPrice(price.toString());
-        } else if ("E".equals(finish) && (lookUp || !chosen.hasEtchedPrice())) {
-            BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                    lookUp ? chosen.getName() + "\n" + com.cardpricer.util.SecretLair.LOOK_UP + "\nEnter price:"
-                            : String.format(java.util.Locale.ROOT, "Card '%s' has no etched price available.\nEnter manual price:",
-                            chosen.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(chosen, finish));
-            if (price == null) return false;
-            if (price.compareTo(BigDecimal.ZERO) <= 0) {
-                warnInvalidPrice();
-                return false;
-            }
-            chosen.setEtchedPrice(price.toString());
-        }
-
-        if (!isFoil && !chosen.hasNormalPrice()) {
-            BigDecimal price = showPriceInputDialog("Manual Price Entry",
-                    String.format(java.util.Locale.ROOT, "Card '%s' has no normal price available.\nEnter manual price:",
-                            chosen.getName()) + "<br>" + com.cardpricer.service.CardKingdomPrices.shared().suggestion(chosen, finish));
-            if (price == null) return false;
-            if (price.compareTo(BigDecimal.ZERO) <= 0) {
-                warnInvalidPrice();
-                return false;
-            }
-            chosen.setPrice(price.toString());
-        }
-
-        TradeItem item = new TradeItem(chosen, isFoil, 1, finish);
-
-        Card card = item.getCard();
-
-        BigDecimal roundedPrice = pricingService.applyPricingRules(item.getUnitPrice(), card.getRarity());
-
-        // Feature 7: high-value confirmation — pause and verify before adding
-        if (roundedPrice.compareTo(VintageUtil.HIGH_VALUE_THRESHOLD) >= 0) {
-            tableView.hideCardImage();
-            if (!com.cardpricer.gui.panel.trade.HighValueDialog.confirm(getParentWindow(), card, roundedPrice, finish, guardDialogs)) {
-                return false;
-            }
-        }
-
-
-        if (entry.generation() != draftGeneration) return true; // that trade has been cleared
-        tableModel.addTradeAtCondition(item, roundedPrice, entry.condition());
+    private void addEnteredCard(TradeItem item, BigDecimal price, String condition) {
+        tableModel.addTradeAtCondition(item, price, condition);
         refreshSummary();
 
         // Track undo state for the card just added
@@ -1000,13 +614,20 @@ public class TradePanel extends JPanel {
         lastAddedRow  = tableModel.getRowCount() - 1;
         if (undoBtn != null) undoBtn.setEnabled(true);
 
-        // Auto-highlight and scroll to the newly added row
+        selectLastRow();
+    }
+
+    private void addCardLine(TradeItem item, BigDecimal price) {
+        tableModel.addTrade(item, "NM", price);
+        refreshSummary();
+        selectLastRow();
+    }
+
+    /** Highlights and scrolls to the row just added. */
+    private void selectLastRow() {
         int viewRow = cardTable.convertRowIndexToView(tableModel.getRowCount() - 1);
         cardTable.setRowSelectionInterval(viewRow, viewRow);
         cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
-
-        entryDone();
-        return true;
     }
 
     // -------------------------------------------------------------------------
@@ -1024,59 +645,11 @@ public class TradePanel extends JPanel {
      * @param card            fetched card data
      * @param finishType      finish code: {@code ""} normal, {@code "F"} foil,
      *                        {@code "E"} etched, {@code "S"} surge foil
-     * @param originalSetCode original set code as entered (e.g. {@code "plst"} for
-     *                        PLST display, or {@code card.getSetCode()} otherwise)
+     * @param originalSetCode set code as entered (e.g. {@code "plst"}); not used to build the row
      * @return {@code false} if no price was entered, so the card was not added
      */
     public boolean addFetchedCard(Card card, String finishType, String originalSetCode) {
-        finishType = com.cardpricer.service.CardSearchService.printedFinish(card, finishType);
-        boolean isFoil = !finishType.isEmpty();
-        com.cardpricer.service.CardKingdomPrices.shared().fill(card);
-
-        if (!com.cardpricer.gui.panel.trade.TradeEntryPresenter.hasPrice(card, finishType)
-                || com.cardpricer.util.SecretLair.needsLookUp(card, finishType)) {
-            BigDecimal price = priceAsker.apply(card, finishType);
-            if (price == null || price.signum() <= 0) return false;
-            if ("E".equals(finishType)) card.setEtchedPrice(price.toString());
-            else if (isFoil) card.setFoilPrice(price.toString());
-            else card.setPrice(price.toString());
-        }
-
-        TradeItem item = new TradeItem(card, isFoil, 1, finishType);
-
-        String baseCode = "plst".equalsIgnoreCase(originalSetCode)
-                ? "PLST " + card.getSetCode() + " " + card.getCollectorNumber()
-                : card.getSetCode() + " " + card.getCollectorNumber();
-
-        String code = baseCode;
-        if (isFoil) {
-            if ("E".equals(finishType)) {
-                code += "e";
-            } else if ("S".equals(finishType)) {
-                code += "s";
-            } else {
-                code += "f";
-            }
-        }
-
-        StringBuilder name = new StringBuilder(card.getName());
-        if (isFoil) {
-            String finishLabel = "E".equals(finishType) ? "Etched"
-                    : "S".equals(finishType) ? "Surge Foil" : "Foil";
-            name.append(" (").append(finishLabel).append(")");
-        }
-
-        BigDecimal roundedPrice = pricingService.applyPricingRules(item.getUnitPrice(), card.getRarity());
-
-        tableModel.addTrade(item, "NM", roundedPrice);
-
-        refreshSummary();
-
-        // Scroll to and select the newly added row
-        int viewRow = cardTable.convertRowIndexToView(tableModel.getRowCount() - 1);
-        cardTable.setRowSelectionInterval(viewRow, viewRow);
-        cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
-        return true;
+        return cardEntry.addFetched(card, finishType, priceAsker);
     }
 
     /** Returns false if the card has no price in {@code finish} and none was entered. */
@@ -1104,12 +677,7 @@ public class TradePanel extends JPanel {
     }
 
     /** Asks for the price of an imported or price-checked card; replaced in tests. */
-    java.util.function.BiFunction<Card, String, BigDecimal> priceAsker = this::askForPrice;
-
-    private BigDecimal askForPrice(Card card, String finish) {
-        return showPriceInputDialog("Price Needed", PriceInputDialog.neededPriceMessage(card, finish,
-                com.cardpricer.service.CardKingdomPrices.shared().suggestion(card, finish)));
-    }
+    java.util.function.BiFunction<Card, String, BigDecimal> priceAsker = (card, finish) -> cardEntry.askForPrice(card, finish);
 
     private void showPasteImportDialog() {
         final long generation=draftGeneration;
@@ -1371,7 +939,7 @@ public class TradePanel extends JPanel {
 
     private void clearAll() {
         if (receivedCards.isEmpty()) {
-            if (entryPresenter.hasPendingSubmissions()) { entryPresenter.cancelAll(); entryDone(); }
+            if (entryPresenter.hasPendingSubmissions()) { entryPresenter.cancelAll(); cardEntry.entryDone(); }
             return;
         }
 
@@ -1407,8 +975,7 @@ public class TradePanel extends JPanel {
         saveExportBtn.setText("Save & export");
         resizeEntryArea();
         tableModel.setRowCount(0);
-        conditionCode = null;
-        workingConditionCombo.setSelectedItem("NM");
+        cardEntry.resetCondition();
         clearUndoState();
         traderNameField.setText("");
         customerNameField.setText("");
@@ -1558,22 +1125,7 @@ public class TradePanel extends JPanel {
 
     /** Puts a searched card in the code field, ready for Enter, with the condition the search showed. */
     void takeSearchResult(Card selectedCard, String selectedFinish, String condition) {
-        if (selectedCard != null) {
-            previewCard = selectedCard;
-            previewFinish = selectedFinish;
-            displayPreview(selectedCard, selectedFinish);
-
-            String code = selectedCard.getSetCode() + " " + selectedCard.getCollectorNumber();
-            if (selectedFinish != null && !selectedFinish.isEmpty()) {
-                code += selectedFinish;
-            }
-            cardCodeField.setText(code);
-            workingConditionCombo.setSelectedItem(condition);
-            conditionCode = code;
-            conditionTyped = false;
-
-            cardCodeField.requestFocusInWindow();
-        }
+        cardEntry.takeSearchResult(selectedCard, selectedFinish, condition);
     }
 
     /**
@@ -1642,7 +1194,7 @@ public class TradePanel extends JPanel {
         if(!finishCellEdit()) throw new IllegalStateException("Finish editing the current cell before closing.");
         performAutosave(); TradeSessionService.flush();
     }
-    public void disposeResources() { if (previewTimer!=null) previewTimer.stop(); autosaveTimer.stop(); syncTimer.stop(); draftGeneration++; entryPresenter.cancelAll(); previewGeneration++; tableView.dispose(); }
+    public void disposeResources() { cardEntry.stopPreview(); autosaveTimer.stop(); syncTimer.stop(); draftGeneration++; entryPresenter.cancelAll(); tableView.dispose(); }
 
     public boolean hasUnsavedCards() {
         return editingRevision!=null || !receivedCards.isEmpty();
