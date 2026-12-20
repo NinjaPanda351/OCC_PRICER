@@ -11,4 +11,4 @@ Maven declares runtime versions in `pom.xml` and preserves dependency license an
 | Apache Commons Codec | 1.19.0 | Apache-2.0 — https://commons.apache.org/proper/commons-codec/ |
 | Xerial SQLite JDBC | 3.53.2.0 | Apache-2.0 / BSD-2-Clause; SQLite public domain — https://github.com/xerial/sqlite-jdbc |
 
-The legacy `lib/` directory is retained for provenance review and is not used by Maven or packaged as a directory. SMTP libraries are no longer dependencies. This notice is not an advisory scan; provenance hashes and security scan results must be recorded before release.
+The legacy `lib/` directory has been removed; dependencies come from Maven only. SMTP libraries are no longer dependencies. This notice is not an advisory scan; provenance hashes and security scan results must be recorded before release.

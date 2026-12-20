@@ -17,6 +17,11 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Install WiX (builds the MSI)
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.Util.wixext/5.0.2 WixToolset.UI.wixext/5.0.2
       - if: runner.os == 'Windows'
         shell: pwsh
         run: ./build.ps1 -Version $env:GITHUB_REF_NAME.Substring(1)

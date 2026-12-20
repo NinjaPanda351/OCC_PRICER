@@ -4,7 +4,6 @@ import com.cardpricer.gui.CardImagePopup;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.gui.dialog.CardSearchDialog;
 import com.cardpricer.gui.dialog.PasteImportDialog;
-import com.cardpricer.gui.dialog.PasteImportDialog.FetchedResult;
 import com.cardpricer.gui.dialog.PriceCheckDialog;
 import com.cardpricer.gui.panel.trade.PaymentTypePanel;
 import com.cardpricer.gui.panel.trade.TradeSummaryPanel;
@@ -42,14 +41,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import javax.imageio.ImageIO;
 import java.net.URL;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.prefs.Preferences;
-import java.util.function.BiConsumer;
 
 /**
  * Quick-entry panel for receiving cards from trades and purchases.
@@ -105,7 +101,6 @@ public class TradePanel extends JPanel {
     };
 
     private final ScryfallApiService apiService;
-    private final TradeReceivingExportService exportService;
     private final PricingService pricingService = new PricingService();
     private final BuyRateService buyRateService = new BuyRateService();
     private int lastKnownBuyRateGen = BuyRateService.getSaveGeneration();
@@ -229,7 +224,6 @@ public class TradePanel extends JPanel {
     public TradePanel() {
         this.apiService = new ScryfallApiService();
         entryPresenter=new com.cardpricer.gui.panel.trade.TradeEntryPresenter(ScryfallCatalogService.getInstance(),apiService);
-        this.exportService = new TradeReceivingExportService();
         // Rows priced by percentage while TCGplayer's prices were still downloading are re-priced when they arrive.
         com.cardpricer.service.TcgConditionPrices.shared().onLoaded(() -> SwingUtilities.invokeLater(() -> {
             if (tableModel != null && tableModel.requoteFlagged()) refreshSummary();
@@ -1778,36 +1772,6 @@ public class TradePanel extends JPanel {
         refreshSummary();
     }
 
-    /**
-     * Updates the price for a specific row based on its condition
-     */
-    private void updatePriceForCondition(int row) {
-        // Convert view row to model row since table might be sorted
-        int modelRow = cardTable.convertRowIndexToModel(row);
-
-        if (modelRow < 0 || modelRow >= receivedCards.size()) {
-            return;
-        }
-
-        String condition = (String) tableModel.getValueAt(modelRow, 3); // Column 3 is Condition
-        cardConditions.set(modelRow, condition);
-
-        TradeItem item = receivedCards.get(modelRow);
-        Card card = item.getCard();
-
-        // Get base price (already rounded by pricing rules)
-        BigDecimal basePrice = pricingService.applyPricingRules(item.getUnitPrice(), card.getRarity());
-
-        // Apply condition multiplier
-        BigDecimal conditionPrice = pricingService.applyConditionMultiplier(basePrice, condition);
-
-        // Update the unit price in the table (Column 5 is Unit Price)
-        tableModel.setValueAt(String.format(java.util.Locale.ROOT, "$%.2f", conditionPrice), modelRow, 5);
-
-        // Recalculate and update total
-        updateRowTotal(modelRow);
-    }
-
     // -------------------------------------------------------------------------
     // Summary
     // -------------------------------------------------------------------------
@@ -1943,11 +1907,6 @@ public class TradePanel extends JPanel {
         return true;
     }
 
-    private boolean exportToPOS() {
-        saveAndExport();
-        return false;
-    }
-
     /**
      * Combined action for all payment types:
      * <ol>
@@ -2063,24 +2022,6 @@ public class TradePanel extends JPanel {
         }.execute();
     }
 
-    private boolean saveList() {
-        saveAndExport();
-        return false;
-    }
-
-    private BigDecimal getTotalValue() {
-        return calculateTotalValue(receivedCards);
-    }
-
-    /**
-     * Calculates total value for a list of trade items
-     */
-    private BigDecimal calculateTotalValue(List<TradeItem> items) {
-        BigDecimal total=BigDecimal.ZERO;
-        for (TradeItem item:items) { int row=tableModel.indexOf(item.getLineId()); if (row>=0) total=total.add(tableModel.totalAt(row)); }
-        return total;
-    }
-
     private void openSearchDialog() { openSearchDialog(""); }
 
     private void openSearchDialog(String initialSearch) {
@@ -2111,21 +2052,6 @@ public class TradePanel extends JPanel {
 
             cardCodeField.requestFocusInWindow();
         }
-    }
-
-    /**
-     * Updates the total for a specific row based on quantity and unit price
-     */
-    private void updateRowTotal(int row) {
-        if (row < 0 || row >= tableModel.getRowCount()) {
-            return;
-        }
-
-        int qty = (Integer) tableModel.getValueAt(row, 4);
-        String unitPriceStr = (String) tableModel.getValueAt(row, 5);
-        BigDecimal unitPrice = new BigDecimal(unitPriceStr.replace("$", "").trim());
-        BigDecimal total = unitPrice.multiply(BigDecimal.valueOf(qty));
-        tableModel.setValueAt(String.format(java.util.Locale.ROOT, "$%.2f", total), row, 6);
     }
 
     /**

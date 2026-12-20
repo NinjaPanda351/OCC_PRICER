@@ -136,14 +136,6 @@ public final class TradeTableModel extends DefaultTableModel {
     public String finishAt(int index) { return rows.get(index).item.getFinishType(); }
     /** How this row's condition price was found, or {@code null} for a price kept from a saved trade or typed by hand. */
     public com.cardpricer.service.ConditionPricing.Quote quoteAt(int index) { return rows.get(index).quote; }
-    /** Prices every row again, for when TCGplayer's prices arrive or the setting changes; hand-typed prices stay. */
-    public void requote() {
-        for(int i=0;i<rows.size();i++) {
-            var row=rows.get(i);
-            if(row.condition==Condition.NM || row.item.getManualPrice()!=null) continue;
-            recomputeValue(row);dirty.add(row);fireTableRowsUpdated(i,i);
-        }
-    }
     /** Re-prices only the rows that fell back to percentages, once TCGplayer's prices have arrived. Returns whether any changed. */
     public boolean requoteFlagged() {
         boolean changed=false;

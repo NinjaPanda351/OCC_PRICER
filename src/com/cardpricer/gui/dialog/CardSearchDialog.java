@@ -524,7 +524,7 @@ public class CardSearchDialog extends JDialog {
                     if (picture == null) { g.drawString(url == null ? "No image available" : "Loading image…", 8, 20); return; }
                     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
                     // Fit inside the area, keeping the card's proportions, and centre it.
-                    double scale = Math.min(1.0, Math.min(getWidth() / (double) picture.getWidth(), getHeight() / (double) picture.getHeight()));
+                    double scale = Math.min(requested / (double) picture.getWidth(), Math.min(getWidth() / (double) picture.getWidth(), getHeight() / (double) picture.getHeight()));
                     int w = (int) (picture.getWidth() * scale), h = (int) (picture.getHeight() * scale);
                     int x = (getWidth() - w) / 2, y = 0;
                     g.clip(new java.awt.geom.RoundRectangle2D.Float(x, y, w, h, w * 0.06f, w * 0.06f));

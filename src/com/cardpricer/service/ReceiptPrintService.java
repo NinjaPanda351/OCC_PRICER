@@ -5,7 +5,6 @@ import java.awt.*;
 import java.awt.print.*;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -211,23 +210,6 @@ public class ReceiptPrintService {
         write(out, id + " 0 obj\n<< /Length " + content.length + " >>\nstream\n");
         out.write(content);
         write(out, "\nendstream\nendobj\n");
-    }
-
-    /** Replaces box-drawing Unicode with plain ASCII so Courier (Latin-1) can render them. */
-    private static String toAsciiSafe(String s) {
-        return s.replace("\u2554", "+").replace("\u2557", "+")
-                .replace("\u255a", "+").replace("\u255d", "+")
-                .replace("\u2550", "=").replace("\u2551", "|")
-                .replace("\u2502", "|").replace("\u2500", "-")
-                .replace("\u250c", "+").replace("\u2510", "+")
-                .replace("\u2514", "+").replace("\u2518", "+");
-    }
-
-    /** Escapes characters that have special meaning inside a PDF literal string. */
-    private static String escapePdfString(String s) {
-        return s.replace("\\", "\\\\")
-                .replace("(", "\\(")
-                .replace(")", "\\)");
     }
 
     /** Word-wraps / hard-wraps lines to {@link #CHARS_PER_LINE} columns. */

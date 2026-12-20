@@ -178,27 +178,6 @@ public class TradeItem {
     }
 
     /**
-     * Returns the full display name including frame effects
-     */
-    public String getDisplayName() {
-        StringBuilder nameBuilder = new StringBuilder(myCard.getName());
-
-        String frameDisplay = myCard.getFrameEffectDisplay();
-        if (frameDisplay != null) {
-            nameBuilder.append(" - ").append(frameDisplay);
-        }
-
-        return nameBuilder.toString();
-    }
-
-    /**
-     * Checks if this trade item has a valid (non-zero) price
-     */
-    public boolean hasValidPrice() {
-        return myUnitPrice != null && myUnitPrice.compareTo(BigDecimal.ZERO) > 0;
-    }
-
-    /**
      * Overrides the unit price for this trade item (e.g. for manually adjusted prices).
      *
      * @param theUnitPrice new unit price; may be {@code null} to clear

@@ -14,7 +14,6 @@ import java.awt.*;
 public final class AppTheme {
 
     // ── Semantic fallback colors ────────────────────────────────────────────
-    public static final Color ACCENT  = new Color(0x3B82F6); // blue-500
     public static final Color DANGER  = new Color(0xDC2626); // red-600
     public static final Color SUCCESS = new Color(0x16A34A); // green-600
 
@@ -23,12 +22,8 @@ public final class AppTheme {
     public static final Font FONT_HEADING = new Font("Segoe UI", Font.BOLD,  14);
     public static final Font FONT_BODY    = new Font("Segoe UI", Font.PLAIN, 13);
     public static final Font FONT_SMALL   = new Font("Segoe UI", Font.PLAIN, 12);
-    public static final Font FONT_MONO    = new Font("Consolas", Font.PLAIN, 12);
 
     // ── Spacing ───────────────────────────────────────────────────────────────
-    public static final int GAP_SM = 8;
-    public static final int GAP_MD = 14;
-    public static final int GAP_LG = 20;
 
     private AppTheme() {}
 

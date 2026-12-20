@@ -177,21 +177,6 @@ public class SetList {
     }
 
     /**
-     * @deprecated Use toScryfallCode() instead
-     */
-    @Deprecated
-    public static String getApiCode(String setCode) {
-        return toScryfallCode(setCode);
-    }
-
-    /**
-     * Returns the total number of unique set codes
-     */
-    public static int getSetCount() {
-        return ALL_SETS_CUSTOM_CODES.size();
-    }
-
-    /**
      * Checks if a set code exists in our custom code list
      */
     public static boolean isValidSetCode(String setCode) {

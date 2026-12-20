@@ -16,6 +16,8 @@ import java.util.*;
  */
 public final class VintageUtil {
 
+    private static final java.util.regex.Pattern NOT_ALPHANUMERIC = java.util.regex.Pattern.compile("[^a-z0-9]");
+
     /**
      * Cards priced at or above this threshold will trigger a confirmation dialog
      * before being added to a trade.
@@ -120,19 +122,8 @@ public final class VintageUtil {
      */
     public static String resolveSetAlias(String input) {
         if (input == null || input.isBlank()) return input;
-        String normalized = input.toLowerCase().replaceAll("[^a-z0-9]", "");
+        String normalized = NOT_ALPHANUMERIC.matcher(input.toLowerCase()).replaceAll("");
         return SET_ALIASES.getOrDefault(normalized, input.toLowerCase());
-    }
-
-    /**
-     * Returns {@code true} if the given set code (any case) belongs to the vintage
-     * set list (roughly pre-Mirrodin era, up to and including 8th Edition).
-     *
-     * @param setCode Scryfall set code or our custom code — any case
-     */
-    public static boolean isVintageSet(String setCode) {
-        if (setCode == null) return false;
-        return VINTAGE_SETS.contains(setCode.toLowerCase());
     }
 
     // ── Vintage set reference dialog data ────────────────────────────────────

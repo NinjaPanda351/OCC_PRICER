@@ -7,15 +7,12 @@ import com.cardpricer.util.AppDataDirectory;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -403,14 +400,6 @@ public class BuyRateService {
             }
         }
         return list;
-    }
-
-    private void ensureCatchAll(List<BuyRateRule> list) {
-        boolean hasCatchAll = list.stream()
-                .anyMatch(r -> r.thresholdMin.compareTo(BigDecimal.ZERO) == 0);
-        if (!hasCatchAll) {
-            list.add(new BuyRateRule(DEFAULT_THRESHOLD, DEFAULT_CREDIT, DEFAULT_CHECK));
-        }
     }
 
     // -------------------------------------------------------------------------

@@ -20,7 +20,8 @@ public final class CardNameIndex {
 
     public CardNameIndex(Collection<ProviderPrinting> cards) {
         var grouped=new TreeMap<String,List<ProviderPrinting>>();
-        for(var card:cards) grouped.computeIfAbsent(normalize(card.name()),ignored->new ArrayList<>()).add(card);
+        var normalized=new HashMap<String,String>();
+        for(var card:cards) grouped.computeIfAbsent(normalized.computeIfAbsent(card.name(),CardNameIndex::normalize),ignored->new ArrayList<>()).add(card);
         var entries=new ArrayList<Name>(grouped.size());var building=new HashMap<String,Ints>();
         var order=Comparator.comparing((ProviderPrinting c)->c.identity().set()).thenComparing(c->c.identity().collectorNumber())
                 .thenComparing(c->c.identity().providerId());
@@ -76,9 +77,6 @@ public final class CardNameIndex {
         }
         return new Matches(results,total);
     }
-
-    /** Whether any printing carries rules text; catalogs saved by older versions do not. */
-    public boolean hasText() { for(var name:names) if(!name.text().isEmpty()) return true;return false; }
 
     /** Cards whose rules text starts a word with every typed word, in name order. */
     public Matches searchText(String text,String set,int limit,int offset) {
@@ -159,9 +157,25 @@ public final class CardNameIndex {
         return 2;
     }
     public static String normalize(String value) {
+        String plain=normalizeAscii(value);
+        if(plain!=null) return plain;
         String text=MARKS.matcher(Normalizer.normalize(value,Normalizer.Form.NFKD)).replaceAll("").toLowerCase(Locale.ROOT);
         text=ACRONYM.matcher(text).replaceAll("$1");
         return SEPARATORS.matcher(text.replace("'","").replace("’","")).replaceAll(" ").trim();
+    }
+    /** One pass for the usual plain name; null when it needs the full Unicode and acronym rules. */
+    private static String normalizeAscii(String value) {
+        var out=new StringBuilder(value.length());boolean gap=false;
+        for(int i=0;i<value.length();i++) {
+            char c=value.charAt(i);
+            if(c>=128 || c=='.' || c=='-') return null;
+            if(c>='A' && c<='Z') c+=32;
+            if(c>='a' && c<='z' || c>='0' && c<='9') {
+                if(gap && !out.isEmpty()) out.append(' ');
+                out.append(c);gap=false;
+            } else if(c!='\'') gap=true;
+        }
+        return out.toString();
     }
     private static final class Ints {
         private int[] values=new int[4];private int size;

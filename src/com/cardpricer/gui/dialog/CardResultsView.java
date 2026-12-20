@@ -85,6 +85,7 @@ final class CardResultsView extends JComponent implements Scrollable {
         this.cards = List.copyOf(cards);
         selected = this.cards.isEmpty() ? -1 : 0;
         hover = -1;
+        Thumbnails.retryFailed();
         revalidate(); repaint();
         scrollRectToVisible(new Rectangle(0, 0, 1, 1));
         fireSelection();
@@ -185,7 +186,14 @@ final class CardResultsView extends JComponent implements Scrollable {
             Rectangle clip = g.getClipBounds() != null ? g.getClipBounds() : new Rectangle(getSize());
             int columns = columns(), height = cellHeight();
             int firstRow = Math.max(0, clip.y / height), lastRow = Math.min((cards.size() - 1) / columns, (clip.y + clip.height) / height);
-            var wanted = new HashSet<String>();
+            // Registered before any load starts, so a fast download thread never mistakes a new card for a scrolled-past one.
+            Rectangle shown = getVisibleRect().isEmpty() ? clip : getVisibleRect().union(clip);
+            int from = Math.max(0, shown.y / height) * columns;
+            int ahead = Math.min(cards.size(), ((shown.y + shown.height * 2) / height + 1) * columns);
+            Set<String> wanted = ConcurrentHashMap.newKeySet();
+            for (int index = from; index < ahead; index++)
+                if (cards.get(index).getImageUrl() != null) wanted.add(cards.get(index).getImageUrl());
+            Thumbnails.visible(this, wanted);
             for (int row = firstRow; row <= lastRow; row++) {
                 if (layout == Layout.LIST) {
                     // Alternating rows keep long lists readable.
@@ -195,14 +203,16 @@ final class CardResultsView extends JComponent implements Scrollable {
                 for (int column = 0; column < columns; column++) {
                     int index = row * columns + column;
                     if (index >= cards.size()) break;
-                    paintCell(g, index, cell(index), background, foreground, wanted);
+                    paintCell(g, index, cell(index), background, foreground);
                 }
             }
-            Thumbnails.visible(this, wanted);
+            // Fetch the next screenful early so scrolling down finds it ready.
+            for (int index = (lastRow + 1) * columns; index < ahead; index++)
+                if (cards.get(index).getImageUrl() != null) Thumbnails.get(this, cards.get(index).getImageUrl(), imageWidth());
         } finally { g.dispose(); }
     }
 
-    private void paintCell(Graphics2D g, int index, Rectangle area, Color background, Color foreground, Set<String> wanted) {
+    private void paintCell(Graphics2D g, int index, Rectangle area, Color background, Color foreground) {
         Card card = cards.get(index);
         boolean isSelected = index == selected, isHover = index == hover;
         Color textColor = foreground, muted = blend(foreground, background, 0.35f);
@@ -219,7 +229,7 @@ final class CardResultsView extends JComponent implements Scrollable {
         int imageWidth = imageWidth(), imageHeight = imageHeight();
         int imageX = layout == Layout.LIST ? area.x + UIScale.scale(12) : area.x + (area.width - imageWidth) / 2;
         int imageY = area.y + (layout == Layout.LIST ? UIScale.scale(6) : UIScale.scale(10));
-        paintImage(g, card, imageX, imageY, imageWidth, imageHeight, background, foreground, wanted);
+        paintImage(g, card, imageX, imageY, imageWidth, imageHeight, background, foreground);
 
         FontMetrics plain = g.getFontMetrics(getFont()), bold = g.getFontMetrics(getFont().deriveFont(Font.BOLD));
         if (layout == Layout.LIST) {
@@ -238,10 +248,9 @@ final class CardResultsView extends JComponent implements Scrollable {
         }
     }
 
-    private void paintImage(Graphics2D g, Card card, int x, int y, int w, int h, Color background, Color foreground, Set<String> wanted) {
+    private void paintImage(Graphics2D g, Card card, int x, int y, int w, int h, Color background, Color foreground) {
         String url = card.getImageUrl();
-        BufferedImage image = null;
-        if (url != null) { wanted.add(Thumbnails.key(url, w)); image = Thumbnails.get(this, url, w); }
+        BufferedImage image = url == null ? null : Thumbnails.get(this, url, w);
         Shape shape = new RoundRectangle2D.Float(x, y, w, h, w * 0.06f, w * 0.06f);
         if (image == null) {
             g.setColor(blend(background, foreground, 0.12f)); g.fill(shape);
@@ -253,7 +262,7 @@ final class CardResultsView extends JComponent implements Scrollable {
         }
         Shape old = g.getClip();
         g.clip(shape);
-        g.drawImage(image, x, y, w, Math.min(h, image.getHeight()), null);
+        g.drawImage(image, x, y, w, Math.min(h, image.getHeight() * w / image.getWidth()), null);
         g.setClip(old);
     }
 
@@ -342,8 +351,9 @@ final class CardResultsView extends JComponent implements Scrollable {
     // ── Image cache ───────────────────────────────────────────────────────────
 
     /**
-     * Downloads and scales card images off the event thread. Only images that were drawn by the most recent
-     * paint are fetched, so a fast scroll does not queue every tile it passed.
+     * Downloads and scales card images off the event thread. Only cards on or just below the screen at the most
+     * recent paint are fetched, so a fast scroll does not queue every tile it passed. Narrow images come from the
+     * provider's small file; wide ones show it first and swap in the sharp file when it arrives.
      */
     static final class Thumbnails {
         private static final int LIMIT = 220;
@@ -353,34 +363,50 @@ final class CardResultsView extends JComponent implements Scrollable {
         private static final Set<String> pending = ConcurrentHashMap.newKeySet();
         private static final Set<String> failed = ConcurrentHashMap.newKeySet();
         private static final Map<JComponent, Set<String>> visible = Collections.synchronizedMap(new WeakHashMap<>());
-        private static final ExecutorService pool = new ThreadPoolExecutor(4, 4, 30, TimeUnit.SECONDS, new LinkedBlockingDeque<>(), runnable -> {
-            Thread thread = new Thread(runnable, "card-thumbnails");
-            thread.setDaemon(true);
-            return thread;
-        });
+        private static final int SMALL_WIDTH = 146, THREADS = 12;
+        private static final ExecutorService pool = pool();
         private Thumbnails() {}
 
-        static String key(String url, int width) { return url + "@" + width; }
-        static void visible(JComponent owner, Set<String> keys) { visible.put(owner, keys); }
+        private static ExecutorService pool() {
+            var pool = new ThreadPoolExecutor(THREADS, THREADS, 30, TimeUnit.SECONDS, new LinkedBlockingDeque<>(), runnable -> {
+                Thread thread = new Thread(runnable, "card-thumbnails");
+                thread.setDaemon(true);
+                return thread;
+            });
+            pool.allowCoreThreadTimeOut(true);
+            return pool;
+        }
 
-        /** Returns the scaled image if it is ready; otherwise starts loading it and repaints {@code owner} when done. */
+        static void visible(JComponent owner, Set<String> urls) { visible.put(owner, urls); }
+        static void retryFailed() { failed.clear(); }
+        private static boolean wanted(JComponent owner, String url) {
+            Set<String> urls = visible.get(owner);
+            return urls == null || urls.contains(url);
+        }
+
+        /** Returns the best image ready now (possibly a small stand-in, or null) and repaints {@code owner} when a better one is. */
         static BufferedImage get(JComponent owner, String url, int width) {
-            String key = key(url, width);
+            String key = url + "@" + width;
             BufferedImage ready = cache.get(key);
-            if (ready != null || failed.contains(key) || !pending.add(key)) return ready;
+            if (ready != null) return ready;
+            BufferedImage standIn = width > SMALL_WIDTH ? get(owner, url, SMALL_WIDTH) : null;
+            if (failed.contains(key) || !pending.add(key)) return standIn;
             pool.execute(() -> {
+                boolean skipped = false;
                 try {
-                    Set<String> wanted = visible.get(owner);
-                    if (wanted != null && !wanted.contains(key)) return;
-                    BufferedImage source = CardImageLoader.read(url);
-                    if (source == null) { failed.add(key); return; }
+                    if (skipped = !wanted(owner, url)) return;
+                    BufferedImage source = CardImageLoader.read(width <= SMALL_WIDTH ? url.replace("/normal/", "/small/") : url);
                     cache.put(key, scale(source, width));
                     SwingUtilities.invokeLater(owner::repaint);
                 } catch (Exception failure) {
                     failed.add(key);
-                } finally { pending.remove(key); }
+                } finally {
+                    pending.remove(key);
+                    // Scrolled back into view while this was being skipped: ask again.
+                    if (skipped && wanted(owner, url)) SwingUtilities.invokeLater(owner::repaint);
+                }
             });
-            return null;
+            return standIn;
         }
 
         private static BufferedImage scale(BufferedImage source, int width) {

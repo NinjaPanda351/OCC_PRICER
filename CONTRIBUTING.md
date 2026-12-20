@@ -24,7 +24,7 @@ Open a GitHub issue with:
 
 - Install JDK 25 and set `JAVA_HOME`.
 - Maven Wrapper is included — no separate Maven installation needed.
-- IDE support: IntelliJ IDEA, VS Code, and Eclipse configurations are present in the repository.
+- IDE support: import `pom.xml` as a Maven project in IntelliJ IDEA, VS Code, or Eclipse.
 - Source is in `src/`, tests in `test/`. The build uses non-standard source directories (configured in `pom.xml`).
 
 ## Code Guidelines

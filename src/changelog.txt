@@ -1,3 +1,9 @@
+v5.0.28
+- Card pictures in name search load much faster, and tiles no longer stay stuck on "…".
+- The app loads its card catalog faster and uses less memory.
+- The download is much smaller.
+- Windows now has an installer (.msi). Install it once, then "Update now" in the update banner installs new versions for you.
+
 v5.0.27
 - A card selected from name search on the trade screen is added in the condition the search showed.
 - A condition can be typed after a code on the trade screen and dashboard price check, such as "tdm 1 lp". On the trade screen, "tdm ugin mp" opens name search with MP selected.
