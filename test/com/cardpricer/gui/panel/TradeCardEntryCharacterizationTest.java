@@ -1,5 +1,9 @@
 package com.cardpricer.gui.panel;
 
+import java.io.IOException;
+import java.io.StringWriter;
+import com.cardpricer.service.TradePosEncoder;
+import com.cardpricer.service.SettlementEngine;
 import com.cardpricer.exception.ScryfallApiException;
 import com.cardpricer.gui.panel.trade.TradeEntryPresenter;
 import com.cardpricer.gui.panel.trade.TradeTableModel;
@@ -116,6 +120,105 @@ class TradeCardEntryCharacterizationTest {
     @Test void aCardThatIsNotFoundIsPricedByHand() throws Exception { assertAsksForPrice("tst 8"); }
 
     @Test void aHighValueCardIsConfirmedBeforeAdding() throws Exception { assertAsksForPrice("tst 4"); }
+
+    @Test void aSearchedCardIsNotAddedUnderAnEarlierPreviewedCode() throws Exception {
+        var shown = previewContaining("Card 1 ");
+        SwingUtilities.invokeAndWait(() -> type("tst 1"));
+        await(shown);
+        var rows = rows(1);
+        SwingUtilities.invokeAndWait(() -> {
+            var picked = new Card("Picked from search", "TST", "5");
+            picked.setRarity("rare");
+            picked.setPrice("1.00");
+            panel.takeSearchResult(picked, "", "NM");
+            enter("tst 1"); // before any new preview arrives
+        });
+        await(rows);
+        SwingUtilities.invokeAndWait(() -> assertEquals("1", items().getFirst().getCard().getCollectorNumber()));
+    }
+
+    @Test void cancellingThePriceOfAnUnknownCardPutsTheEntryBack() throws Exception { assertEntryReturns("tst 8", null); }
+
+    @Test void cancellingAMissingFoilPricePutsTheEntryBack() throws Exception { assertEntryReturns("tst 2f", null); }
+
+    @Test void aZeroPricePutsTheEntryBack() throws Exception { assertEntryReturns("tst 8", "0.00"); }
+
+    private void assertEntryReturns(String code, String answer) throws Exception {
+        var asked = new CountDownLatch(1);
+        var gate = hold(code.substring(4, 5));
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                var entry = get("cardEntry");
+                var hook = entry.getClass().getDeclaredField("priceDialog");
+                hook.setAccessible(true);
+                hook.set(entry, (java.util.function.BiFunction<String, String, BigDecimal>) (title, message) -> {
+                    asked.countDown();
+                    return answer == null ? null : new BigDecimal(answer);
+                });
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            enter(code);
+        });
+        gate.countDown();
+        await(asked);
+        // The invalid-price warning cannot be shown headless, so wait for the queue to drain either way
+        SwingUtilities.invokeAndWait(() -> { });
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(code, field.getText().toLowerCase(java.util.Locale.ROOT));
+            assertEquals(0, model.getRowCount());
+        });
+    }
+
+    @Test void aHandPricedCardKeepsTheTypedFinish() throws Exception {
+        var rows = rows(3);
+        SwingUtilities.invokeAndWait(() -> {
+            answerPrices("4.00");
+            enter("tst 8f");
+            enter("tst 8e");
+            enter("tst 8 s");
+        });
+        await(rows);
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(List.of("F", "E", "S"), items().stream().map(TradeItem::getFinishType).toList());
+            for (var item : items()) {
+                assertEquals("MISC", item.getCard().getSetCode());
+                var price = switch (item.getFinishType()) {
+                    case "E" -> item.getCard().getEtchedPriceAsBigDecimal();
+                    default -> item.getCard().getFoilPriceAsBigDecimal();
+                };
+                assertEquals("4.00", price.setScale(2).toPlainString());
+                assertEquals("4.00", item.getUnitPrice().toPlainString());
+            }
+        });
+    }
+
+    @Test void theReceivingFileCarriesNoConditionTag() throws Exception {
+        var rows = rows(2);
+        SwingUtilities.invokeAndWait(() -> { enter("tst 1 lp"); enter("tst 1f mp"); });
+        await(rows);
+        SwingUtilities.invokeAndWait(() -> {
+            var prices = items().stream().map(TradeItem::getUnitPrice).toList();
+            var lines = new ArrayList<SettlementEngine.Line>();
+            for (var price : prices)
+                lines.add(new SettlementEngine.Line(Integer.toString(lines.size()), 1, price, price, price, true));
+            var csv = new StringWriter();
+            try {
+                TradePosEncoder.write(csv, items(), prices,
+                        new SettlementEngine().settle(lines, "credit", BigDecimal.ZERO, BigDecimal.ZERO));
+            } catch (IOException e) { throw new AssertionError(e); }
+            assertTrue(csv.toString().contains("TST 1F"), csv.toString());
+            assertFalse(csv.toString().matches("(?s).*\\b(LP|MP|HP|DMG)\\b.*"), csv.toString());
+        });
+    }
+
+    private void answerPrices(String answer) {
+        try {
+            var entry = get("cardEntry");
+            var hook = entry.getClass().getDeclaredField("priceDialog");
+            hook.setAccessible(true);
+            hook.set(entry, (java.util.function.BiFunction<String, String, BigDecimal>) (title, message) ->
+                    new BigDecimal(answer));
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
 
     private void assertAsksForPrice(String code) throws Exception {
         String number = code.substring(4, 5);
