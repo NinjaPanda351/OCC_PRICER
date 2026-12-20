@@ -1,3 +1,6 @@
+v5.0.29
+- Test release to check that "Update now" installs a new version. Nothing else has changed.
+
 v5.0.28
 - Card pictures in name search load much faster, and tiles no longer stay stuck on "…".
 - The app loads its card catalog faster and uses less memory.
