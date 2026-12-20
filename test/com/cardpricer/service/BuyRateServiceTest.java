@@ -259,4 +259,27 @@ class BuyRateServiceTest {
                 IOException.class,
                 () -> service().parseBountyCsv(temp.resolve("absent.csv").toFile()));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CARD NAME,CREDIT PERCENT,CHECK PERCENT\nSol Ring,80,60\n", "Sol Ring,80,60\n"})
+    void byteOrderMarkIsIgnored(String text) throws Exception {
+        var parsed = service().parseBountyCsv(csv("\uFEFF" + text).toFile());
+
+        assertEquals(1, parsed.size());
+        assertEquals("Sol Ring", parsed.getFirst().cardName);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"Unterminated,80,60\n", "\"a\"b,80,60\n"})
+    void brokenQuotingIsAnIoError(String row) {
+        assertThrows(IOException.class, () -> service().parseBountyCsv(csv(row).toFile()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"# OCC bounty CSV v2,,\n", "# OCC bounty CSV v2\n# my note\n", "# my note\n# OCC bounty CSV v2\n"})
+    void versionMarkerSurvivesSpreadsheetEdits(String marker) throws Exception {
+        var parsed = service().parseBountyCsv(csv(marker + "A;B,80,60\n").toFile());
+
+        assertEquals("A;B", parsed.getFirst().cardName);
+    }
 }

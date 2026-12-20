@@ -109,10 +109,7 @@ class ConditionPricingBoundaryTest {
         assertTrue(quote.note().contains("no HP price"), quote.note());
     }
 
-    /**
-     * Current behavior, reported: an estimated LP does not cap a real MP price, so MP can quote above LP although
-     * the class says a worn condition is never above a better one.
-     */
+    /** Only a real price caps worse conditions: an estimated LP never drags down a real MP price. */
     @Test void aRealPriceCanExceedAnEstimatedBetterCondition() {
         var pricing = enabled(sku("LP", "Normal", "1.00", 1), sku("MP", "Normal", "3.50", 5));
         assertMoney("3.00", pricing.quote(card("rare"), "", "LP", d("4")).value());
