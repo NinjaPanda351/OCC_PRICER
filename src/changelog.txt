@@ -1,3 +1,7 @@
+v5.0.32
+- The set pricer no longer lists FBB, 4BB, SUM, BCHR, REN, RIN, DKM, CP1, CP2, CP3, W16, W17, Q06, Q07 and ITP.
+- Behind the scenes: the code was regrouped by feature and old project documents were removed. Nothing changes on screen.
+
 v5.0.31
 - Picking a card from name search and then quickly typing an earlier code no longer adds the searched card.
 - Cancelling a price box, or entering $0, puts the code you typed back.
