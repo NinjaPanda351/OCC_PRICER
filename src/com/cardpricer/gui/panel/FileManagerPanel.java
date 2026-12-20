@@ -1,5 +1,6 @@
 package com.cardpricer.gui.panel;
 
+import com.cardpricer.gui.HelpButton;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.model.TradeRecord;
 import com.cardpricer.util.AppTheme;
@@ -174,7 +175,7 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
         JPanel titlePanel = AppTheme.panelHeader("Files & history",
                 "Browse CSV imports and trade history");
 
-        JButton helpBtn = AppTheme.helpButton();
+        JButton helpBtn = HelpButton.create();
         helpBtn.setToolTipText("How to use this screen");
         helpBtn.addActionListener(e ->
                 ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this),
@@ -1138,7 +1139,9 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
         try {
             String content = cachedReceipt(r);
             if(content==null) return;
-            ReceiptPrintService.printReceipt(this, content);
+            ReceiptPrintService.printReceipt(content);
+        } catch (java.awt.print.PrinterException e) {
+            JOptionPane.showMessageDialog(this, "Print failed: " + e.getMessage(), "Print Error", JOptionPane.ERROR_MESSAGE);
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Could not read file: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
@@ -1154,10 +1157,21 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
             String content = cachedReceipt(r);
             if(content==null) return;
             String pdfPath = r.filename.replace(".txt", ".pdf");
-            ReceiptPrintService.saveAsPdf(this, content, pdfPath);
+            saveReceiptPdf(content, pdfPath);
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Could not read file: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void saveReceiptPdf(String content, String outputPath) {
+        try { ReceiptPrintService.saveAsPdf(content, outputPath); }
+        catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "PDF save failed: " + e.getMessage(), "Save error", JOptionPane.ERROR_MESSAGE); return;
+        }
+        try {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(new File(outputPath));
+            else JOptionPane.showMessageDialog(this, "PDF saved: " + outputPath);
+        } catch (Exception e) { JOptionPane.showMessageDialog(this, "PDF saved: " + outputPath + "\nCould not open the PDF viewer: " + e.getMessage()); }
     }
 
     private void historyOpenReceipt() {

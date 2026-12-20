@@ -1,4 +1,5 @@
 package com.cardpricer.gui.panel;
+import com.cardpricer.gui.HelpButton;
 import com.cardpricer.util.AppTheme;
 
 import com.cardpricer.gui.ShortcutHelpDialog;
@@ -72,7 +73,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
         // Title section
         JPanel titlePanel = AppTheme.panelHeader("Inventory", "Update stock quantities for each printing and finish.");
 
-        JButton helpBtn = AppTheme.helpButton();
+        JButton helpBtn = HelpButton.create();
         helpBtn.setToolTipText("How to use this screen");
         helpBtn.addActionListener(e ->
                 ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this),
