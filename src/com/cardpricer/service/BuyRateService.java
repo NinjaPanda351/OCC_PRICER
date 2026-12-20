@@ -280,20 +280,32 @@ public class BuyRateService {
     public List<BountyCard> parseBountyCsv(File file) throws IOException {
         List<BountyCard> result=new ArrayList<>();
         boolean preserveSemicolons=false;
-        try (var reader=Files.newBufferedReader(file.toPath(),java.nio.charset.StandardCharsets.UTF_8);
-             var parser=org.apache.commons.csv.CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(true).get().parse(reader)) {
-            for (var row:parser) {
-                if (row.getRecordNumber()==1 && "OCC bounty CSV v2".equals(row.getComment())) preserveSemicolons=true;
-                if (row.getRecordNumber()==1 && row.get(0).trim().equalsIgnoreCase("CARD NAME")) continue;
-                if (row.size()!=3) throw new IOException("Expected three columns at record "+row.getRecordNumber());
-                // Older exports replaced commas with semicolons. Versioned exports preserve punctuation exactly.
-                String name=row.get(0).trim();
-                if (!preserveSemicolons) name=name.replace(';',',');
-                try { result.add(new BountyCard(name,new BigDecimal(row.get(1).trim()).movePointLeft(2),new BigDecimal(row.get(2).trim()).movePointLeft(2))); }
-                catch (IllegalArgumentException e) { throw new IOException("Invalid bounty at record "+row.getRecordNumber(),e); }
+        try (var reader=Files.newBufferedReader(file.toPath(),java.nio.charset.StandardCharsets.UTF_8)) {
+            // Excel's "CSV UTF-8" starts with a byte order mark, which would otherwise become part of the first cell.
+            reader.mark(1);
+            if (reader.read()!='\uFEFF') reader.reset();
+            try (var parser=org.apache.commons.csv.CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(true).get().parse(reader)) {
+                for (var row:parser) {
+                    if (row.getRecordNumber()==1 && isVersionedExport(row.getComment())) preserveSemicolons=true;
+                    if (row.getRecordNumber()==1 && row.get(0).trim().equalsIgnoreCase("CARD NAME")) continue;
+                    if (row.size()!=3) throw new IOException("Expected three columns at record "+row.getRecordNumber());
+                    // Older exports replaced commas with semicolons. Versioned exports preserve punctuation exactly.
+                    String name=row.get(0).trim();
+                    if (!preserveSemicolons) name=name.replace(';',',');
+                    try { result.add(new BountyCard(name,new BigDecimal(row.get(1).trim()).movePointLeft(2),new BigDecimal(row.get(2).trim()).movePointLeft(2))); }
+                    catch (IllegalArgumentException e) { throw new IOException("Invalid bounty at record "+row.getRecordNumber(),e); }
+                }
             }
+        } catch (java.io.UncheckedIOException e) {
+            // The parser reports broken quoting while iterating; callers handle IOException.
+            throw new IOException("Malformed CSV: "+e.getCause().getMessage(),e);
         }
         return result;
+    }
+
+    /** Spreadsheets pad the marker line with commas on re-save, and users add comment lines around it. */
+    private static boolean isVersionedExport(String comment) {
+        return comment!=null && comment.lines().anyMatch(line->line.replaceAll("[,\\s]+$","").equals("OCC bounty CSV v2"));
     }
 
     /** Writes quoted CSV without changing card names; the marker distinguishes it from legacy exports. */
