@@ -394,9 +394,10 @@ public final class HistoryTab extends JPanel {
                     page.count(),page.cards(),page.total(),page.next());
         }
         var snapshot=page.snapshot();
-        boolean same=historySnapshot!=null && historySnapshot.tokens().equals(snapshot.tokens()) && allRecords.size()==snapshot.records().size();
-        if(same) for(int i=0;i<allRecords.size();i++) {
-            var old=allRecords.get(i);var next=snapshot.records().get(i);
+        boolean same=historySnapshot!=null && historySnapshot.tokens().equals(snapshot.tokens()) && visibleRecords.size()==snapshot.records().size();
+        // Compare with the rows on screen: allRecords may already hold a change the table has not shown.
+        if(same) for(int i=0;i<visibleRecords.size();i++) {
+            var old=visibleRecords.get(i);var next=snapshot.records().get(i);
             if(!old.historyKey().equals(next.historyKey()) || old.inventoried!=next.inventoried) { same=false;break; }
         }
         historyPage=page;historySnapshot=snapshot;completedHistoryQuery=query;

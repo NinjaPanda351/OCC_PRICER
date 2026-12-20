@@ -121,10 +121,11 @@ class FileManagerCharacterizationTest {
                 assertNotNull(label(panel, "No matches"));
                 all(panel, JCheckBox.class, box -> "Inventoried into POS".equals(box.getText())).get(0).doClick();
             });
-            // The label changes only after the status was saved. The "In POS" cell is left unasserted:
-            // it is not repainted by this save.
+            // The label changes only after the status was saved, and the table must then show it.
             await(() -> label(panel, "POS status: saved locally; syncing...") != null);
-            await(() -> label(panel, "Showing 1 of 1 trades") != null);
+            await(() -> all(panel, javax.swing.JTable.class, grid -> grid.getColumnCount() == 6
+                    && "In POS".equals(grid.getColumnName(5))
+                    && Boolean.TRUE.equals(grid.getValueAt(0, 5))).size() == 1);
             SwingUtilities.invokeAndWait(() ->
                     assertTrue(all(panel, JCheckBox.class, box -> true).get(0).isSelected()));
             SwingUtilities.invokeAndWait(() -> {
