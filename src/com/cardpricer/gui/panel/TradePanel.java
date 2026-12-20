@@ -1,15 +1,14 @@
 package com.cardpricer.gui.panel;
 
 import com.cardpricer.gui.HelpButton;
-import com.cardpricer.gui.CardImagePopup;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.gui.dialog.CardSearchDialog;
 import com.cardpricer.gui.dialog.PasteImportDialog;
 import com.cardpricer.gui.dialog.PriceCheckDialog;
-import com.cardpricer.gui.panel.trade.BountyAwareRenderer;
 import com.cardpricer.gui.panel.trade.PaymentTypePanel;
 import com.cardpricer.gui.panel.trade.PriceInputDialog;
 import com.cardpricer.gui.panel.trade.TradeSummaryPanel;
+import com.cardpricer.gui.panel.trade.TradeTableView;
 import com.cardpricer.model.Card;
 import com.cardpricer.model.ParsedCode;
 import com.cardpricer.model.TradeItem;
@@ -21,31 +20,23 @@ import com.cardpricer.service.TradeReceivingExportService;
 import com.cardpricer.service.TradeSessionService;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.util.CardCodeParser;
-import com.cardpricer.util.PosMoneyField;
 import com.cardpricer.util.CardConstants;
 import com.cardpricer.util.VintageUtil;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.ChangeEvent;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.event.TableColumnModelEvent;
-import javax.swing.event.TableColumnModelListener;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.prefs.Preferences;
 
 /**
  * Quick-entry panel for receiving cards from trades and purchases.
@@ -67,9 +58,6 @@ import java.util.prefs.Preferences;
  * {@code Ctrl+Z} = undo last add, {@code F1} = shortcut help.
  */
 public class TradePanel extends JPanel {
-
-    // Old keys also contained automatic layout widths; start from the original proportions.
-    private static final String COLUMN_WIDTH_PREF = "trade.table.manual.col.";
 
     // Help dialog content
     private static final String   HELP_TITLE = "Trade Panel — Help";
@@ -132,6 +120,7 @@ public class TradePanel extends JPanel {
     private JLabel cardPreviewLabel;
 
     // Table
+    private TradeTableView tableView;
     private JTable cardTable;
     private com.cardpricer.gui.panel.trade.TradeTableModel tableModel;
 
@@ -162,9 +151,6 @@ public class TradePanel extends JPanel {
      *  PLST entries so the table can show "PLST ARB 1" while saving "ARB 1". */
     private String previewOriginalSetCode = "";
 
-    /** Lazy-initialized hover image popup. */
-    private CardImagePopup imagePopup;
-
     private String lastSavedTxtPath = null;
     private JButton saveExportBtn;
 
@@ -175,21 +161,6 @@ public class TradePanel extends JPanel {
     private TradeItem lastAddedItem = null;
     private int lastAddedRow = -1;
     private JButton undoBtn;
-
-    /**
-     * Comparator for price columns that parses {@code "$1.23"}-style strings into
-     * {@link BigDecimal} values for numeric ordering. Falls back to lexicographic
-     * comparison if parsing fails.
-     */
-    private static final java.util.Comparator<String> PRICE_COMPARATOR = (s1, s2) -> {
-        try {
-            BigDecimal p1 = new BigDecimal(s1.replace("$", "").replace(",", "").trim());
-            BigDecimal p2 = new BigDecimal(s2.replace("$", "").replace(",", "").trim());
-            return p1.compareTo(p2);
-        } catch (Exception e) {
-            return s1.compareTo(s2);
-        }
-    };
 
     /**
      * Constructs the Trade Receiving panel, initialises all sub-panels and UI components,
@@ -352,8 +323,8 @@ public class TradePanel extends JPanel {
 
         // Reload buy rates when this panel becomes visible (Preferences or shared file may have changed)
         addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing() && imagePopup != null) {
-                imagePopup.hide();
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) {
+                tableView.hideCardImage();
             }
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) {
                 com.cardpricer.service.TaskCoordinator.submit(buyRateService::pollSharedFolder);
@@ -541,10 +512,6 @@ public class TradePanel extends JPanel {
     }
 
     private JPanel createTablePanel() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-
-        // Table with checkbox, Condition, Qty, Unit Price, Total, and Rate columns
-        String[] columns = {"☑", "Code", "Card Name", "Condition", "Qty", "Unit Price", "Total", "Rate"};
         tableModel = new com.cardpricer.gui.panel.trade.TradeTableModel();
         workingConditionCombo.setSelectedItem(tableModel.getWorkingCondition());
         workingConditionCombo.addActionListener(e -> {
@@ -555,211 +522,17 @@ public class TradePanel extends JPanel {
         receivedCards = tableModel.items(); cardConditions = tableModel.conditions();
 
         cardTable = new com.cardpricer.gui.EmptyStateTable(tableModel, "Your next trade starts here", "Add a card code above, search by name, or paste a list.");
-        AppTheme.styleTable(cardTable);
-        cardTable.setFont(cardTable.getFont().deriveFont(14f));
-        cardTable.getColumnModel().getColumn(0).setPreferredWidth(40);  // Checkbox
-        cardTable.getColumnModel().getColumn(1).setPreferredWidth(120); // Code
-        cardTable.getColumnModel().getColumn(2).setPreferredWidth(280); // Card Name
-        cardTable.getColumnModel().getColumn(3).setPreferredWidth(80);  // Condition
-        cardTable.getColumnModel().getColumn(4).setPreferredWidth(60);  // Qty
-        cardTable.getColumnModel().getColumn(5).setPreferredWidth(100); // Unit Price
-        cardTable.getColumnModel().getColumn(6).setPreferredWidth(100); // Total
-        cardTable.getColumnModel().getColumn(7).setPreferredWidth(110); // Rate
-
-        cardTable.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        cardTable.setToolTipText("Ctrl-click or Shift-click to highlight multiple cards. Alt+1..Alt+5 set condition NM/LP/MP/HP/DMG on selected rows. Remove selected removes highlighted or checked cards.");
-        com.cardpricer.gui.panel.trade.ConditionShortcuts.install(cardTable, tableModel);
-
-        // Show card art only while hovering over the Card Name column.
-        cardTable.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
-            @Override
-            public void mouseMoved(MouseEvent e) {
-                int row = cardTable.rowAtPoint(e.getPoint());
-                int column = cardTable.columnAtPoint(e.getPoint());
-                if (row < 0 || column < 0 || cardTable.convertColumnIndexToModel(column) != 2) {
-                    if (imagePopup != null) imagePopup.hide();
-                    return;
-                }
-                int modelRow = cardTable.convertRowIndexToModel(row);
-                String url = modelRow >= 0 && modelRow < receivedCards.size()
-                        ? receivedCards.get(modelRow).getCard().getImageUrl() : null;
-                if (url == null || url.isBlank()) {
-                    if (imagePopup != null) imagePopup.hide();
-                    return;
-                }
-                getImagePopup().show(url, e.getLocationOnScreen());
+        tableView = new TradeTableView(cardTable, tableModel, new TradeTableView.Host() {
+            @Override public Window window() { return getParentWindow(); }
+            @Override public void focusCodeField() { cardCodeField.requestFocusInWindow(); }
+            @Override public void duplicateSelected() { duplicateSelectedCard(); }
+            @Override public void openSearch() { openSearchDialog(); }
+            @Override public void removeSelected() { removeSelectedCards(); }
+            @Override public void changeRate() { showChangeRateDialog(); }
+            @Override public void selectAll(boolean selected) { selectAllCards(selected); }
+            @Override public boolean ensureFinishPrice(TradeItem item, String finish) {
+                return TradePanel.this.ensureFinishPrice(item, finish);
             }
-            @Override
-            public void mouseDragged(MouseEvent e) { if (imagePopup != null) imagePopup.hide(); }
-        });
-        cardTable.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseExited(MouseEvent e) { if (imagePopup != null) imagePopup.hide(); }
-        });
-
-        // Enable table sorting with 3-state cycle: asc → desc → insertion order
-        javax.swing.table.TableRowSorter<DefaultTableModel> sorter =
-                new javax.swing.table.TableRowSorter<>(tableModel) {
-            @Override
-            public void toggleSortOrder(int column) {
-                java.util.List<? extends javax.swing.RowSorter.SortKey> keys = getSortKeys();
-                if (!keys.isEmpty()
-                        && keys.get(0).getColumn() == column
-                        && keys.get(0).getSortOrder() == javax.swing.SortOrder.DESCENDING) {
-                    setSortKeys(null); // third click → back to insertion order
-                } else {
-                    super.toggleSortOrder(column); // first click asc, second click desc
-                }
-            }
-        };
-        cardTable.setRowSorter(sorter);
-
-        // Natural sort for Code column (col 1): "TDM 2" before "TDM 11"
-        sorter.setComparator(1, com.cardpricer.gui.panel.trade.NaturalOrder.COMPARATOR);
-        // Numeric price comparator for Unit Price (col 5) and Total (col 6)
-        sorter.setComparator(5, PRICE_COMPARATOR);
-        sorter.setComparator(6, PRICE_COMPARATOR);
-        sorter.setSortable(7, false);
-
-        // Set up condition dropdown
-        JComboBox<String> conditionCombo = new JComboBox<>(CardConstants.CONDITIONS);
-        DefaultCellEditor conditionEditor = new DefaultCellEditor(conditionCombo) {
-            @Override
-            public boolean stopCellEditing() {
-                boolean result = super.stopCellEditing();
-                if (result) {
-                    // Auto-focus search bar after condition change
-                    SwingUtilities.invokeLater(() -> cardCodeField.requestFocusInWindow());
-                }
-                return result;
-            }
-        };
-        cardTable.getColumnModel().getColumn(3).setCellEditor(conditionEditor);
-
-        // Set up Qty column editor with validation
-        JTextField qtyField = new JTextField();
-        qtyField.setHorizontalAlignment(JTextField.CENTER);
-        DefaultCellEditor qtyEditor = new DefaultCellEditor(qtyField) {
-            @Override
-            public Component getTableCellEditorComponent(JTable table, Object value,
-                                                         boolean isSelected, int row, int column) {
-                JTextField editor = (JTextField) super.getTableCellEditorComponent(
-                        table, value, isSelected, row, column);
-                editor.selectAll(); // Select all text when editing
-                original = String.valueOf(value);
-                return editor;
-            }
-
-            /** A saved line over the limit may be left as it is. */
-            private String original = "";
-
-            @Override
-            public Object getCellEditorValue() {
-                String value = (String) super.getCellEditorValue();
-                try {
-                    return Integer.parseInt(value.trim());
-                } catch (NumberFormatException e) {
-                    return 1;
-                }
-            }
-
-            @Override
-            public boolean stopCellEditing() {
-                String value = (String) super.getCellEditorValue();
-                try {
-                    int qty = Integer.parseInt(value.trim());
-                    if (qty > TradeItem.MAX_QUANTITY && !value.trim().equals(original)) {
-                        JOptionPane.showMessageDialog(getParentWindow(),
-                                "Quantity can be at most " + TradeItem.MAX_QUANTITY + " per line",
-                                "Invalid Quantity",
-                                JOptionPane.WARNING_MESSAGE);
-                        return false;
-                    }
-                    if (qty <= 0) {
-                        JOptionPane.showMessageDialog(getParentWindow(),
-                                "Quantity must be a positive integer",
-                                "Invalid Quantity",
-                                JOptionPane.WARNING_MESSAGE);
-                        return false;
-                    }
-                } catch (NumberFormatException e) {
-                    JOptionPane.showMessageDialog(getParentWindow(),
-                            "Please enter a valid positive number",
-                            "Invalid Quantity",
-                            JOptionPane.ERROR_MESSAGE);
-                    return false;
-                }
-                boolean result = super.stopCellEditing();
-                if (result) {
-                    // Auto-focus search bar after successful edit
-                    SwingUtilities.invokeLater(() -> cardCodeField.requestFocusInWindow());
-                }
-                return result;
-            }
-        };
-        cardTable.getColumnModel().getColumn(4).setCellEditor(qtyEditor);
-
-        // Set up Unit Price editor with POS-style money entry
-        PosMoneyField posField = new PosMoneyField();
-        DefaultCellEditor priceEditor = new DefaultCellEditor(posField) {
-            @Override
-            public Component getTableCellEditorComponent(JTable table, Object value,
-                                                         boolean isSelected, int row, int column) {
-                // Let DefaultCellEditor set the text via our DocumentFilter, then select all.
-                super.getTableCellEditorComponent(table, value, isSelected, row, column);
-                posField.selectAll();
-                return posField;
-            }
-
-            @Override
-            public Object getCellEditorValue() {
-                return String.format(java.util.Locale.ROOT, "$%.2f", posField.getValue());
-            }
-
-            @Override
-            public boolean stopCellEditing() {
-                if (posField.getValue().compareTo(BigDecimal.ZERO) < 0) {
-                    JOptionPane.showMessageDialog(getParentWindow(),
-                            "Price cannot be negative",
-                            "Invalid Price",
-                            JOptionPane.WARNING_MESSAGE);
-                    return false;
-                }
-                boolean result = super.stopCellEditing();
-                if (result) {
-                    SwingUtilities.invokeLater(() -> cardCodeField.requestFocusInWindow());
-                }
-                return result;
-            }
-        };
-        cardTable.getColumnModel().getColumn(5).setCellEditor(priceEditor);
-
-        // F1+F2: Register bounty-aware renderer on all non-checkbox columns (cols 1–7)
-        BountyAwareRenderer bountyRenderer = new BountyAwareRenderer();
-        for (int c = 1; c <= 8; c++) {
-            cardTable.getColumnModel().getColumn(c).setCellRenderer(bountyRenderer);
-        }
-        installRateAndFinishEditors();
-        // Finish sits beside Condition; it is the last model column so existing column numbers stay put.
-        cardTable.getColumnModel().moveColumn(8, 4);
-
-        // F7: Restore saved column widths from preferences
-        restoreColumnWidths();
-
-        // F7: Persist column widths whenever the user resizes a column
-        cardTable.getColumnModel().addColumnModelListener(new TableColumnModelListener() {
-            @Override public void columnMarginChanged(ChangeEvent e) {
-                if (cardTable.getTableHeader().getResizingColumn() == null) return;
-                Preferences prefs = Preferences.userNodeForPackage(PreferencesPanel.class);
-                for (int i = 0; i < cardTable.getColumnCount(); i++) {
-                    var column = cardTable.getColumnModel().getColumn(i);
-                    prefs.putInt(COLUMN_WIDTH_PREF + column.getModelIndex(), column.getWidth());
-                }
-            }
-            @Override public void columnAdded(TableColumnModelEvent e) {}
-            @Override public void columnRemoved(TableColumnModelEvent e) {}
-            @Override public void columnMoved(TableColumnModelEvent e) {}
-            @Override public void columnSelectionChanged(javax.swing.event.ListSelectionEvent e) {}
         });
 
         tableModel.addTableModelListener(e -> {
@@ -767,136 +540,7 @@ public class TradePanel extends JPanel {
             if (!isRefreshingSummary && autosaveTimer != null && e.getColumn()!=0) markDraftChanged();
         });
 
-        // Add right-click context menu
-        JPopupMenu contextMenu = new JPopupMenu();
-
-        JMenuItem deleteItem = new JMenuItem("Delete selected cards");
-        deleteItem.addActionListener(e -> removeSelectedCards());
-        contextMenu.add(deleteItem);
-
-        JMenuItem rateItem = new JMenuItem("Change rate…");
-        rateItem.addActionListener(e -> showChangeRateDialog());
-        contextMenu.add(rateItem);
-
-        JMenuItem enlargeItem = new JMenuItem("View card image…");
-        enlargeItem.addActionListener(e -> {
-            int row = cardTable.getSelectedRow();
-            if (row >= 0) com.cardpricer.gui.dialog.CardLightbox.show(getParentWindow(),
-                    receivedCards.get(cardTable.convertRowIndexToModel(row)).getCard());
-        });
-        contextMenu.add(enlargeItem);
-
-        JMenuItem scryfallItem = new JMenuItem("Open in Scryfall");
-        scryfallItem.addActionListener(e -> {
-            int row = cardTable.getSelectedRow();
-            if (row >= 0) {
-                int modelRow = cardTable.convertRowIndexToModel(row);
-                TradeItem item = receivedCards.get(modelRow);
-                Card card = item.getCard();
-
-                String scryfallUrl = String.format(java.util.Locale.ROOT,
-                        "https://scryfall.com/card/%s/%s",
-                        card.getSetCode().toLowerCase(),
-                        card.getCollectorNumber()
-                );
-
-                openInBrowser(scryfallUrl);
-            }
-        });
-        contextMenu.add(scryfallItem);
-
-        cardTable.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mouseClicked(java.awt.event.MouseEvent e) {
-                if (e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e)) return;
-                int viewRow = cardTable.rowAtPoint(e.getPoint()), viewColumn = cardTable.columnAtPoint(e.getPoint());
-                if (viewRow < 0 || viewColumn < 0 || cardTable.convertColumnIndexToModel(viewColumn) != 7) return;
-                if (!cardTable.isRowSelected(viewRow)) cardTable.setRowSelectionInterval(viewRow, viewRow);
-                showChangeRateDialog();
-            }
-
-            @Override
-            public void mousePressed(java.awt.event.MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e);
-                }
-            }
-
-            @Override
-            public void mouseReleased(java.awt.event.MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e);
-                }
-            }
-
-            private void showContextMenu(java.awt.event.MouseEvent e) {
-                int row = cardTable.rowAtPoint(e.getPoint());
-                if (row >= 0) {
-                    if (!cardTable.isRowSelected(row)) cardTable.setRowSelectionInterval(row, row);
-                    contextMenu.show(e.getComponent(), e.getX(), e.getY());
-                }
-            }
-        });
-
-        JScrollPane scrollPane = new JScrollPane(cardTable);
-        scrollPane.setBorder(AppTheme.cardBorder(0));
-        scrollPane.setColumnHeaderView(cardTable.getTableHeader());
-        JPanel tableHeading = AppTheme.transparent(new BorderLayout());
-        JLabel itemsHeading = new JLabel("Trade items"); itemsHeading.setFont(AppTheme.FONT_HEADING);
-        tableHeading.add(itemsHeading, BorderLayout.WEST);
-        panel.add(tableHeading, BorderLayout.NORTH);
-
-        // Add keyboard shortcuts for table
-        InputMap inputMap = cardTable.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-        ActionMap actionMap = cardTable.getActionMap();
-
-        // + key to duplicate selected card
-        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, 0), "duplicateCard");
-        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, InputEvent.SHIFT_DOWN_MASK), "duplicateCard");
-        actionMap.put("duplicateCard", new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                duplicateSelectedCard();
-            }
-        });
-
-        // F2 key to open search
-        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "openSearch");
-        actionMap.put("openSearch", new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                openSearchDialog();
-            }
-        });
-
-        panel.add(scrollPane, BorderLayout.CENTER);
-
-        // Button panel with selection controls and remove button
-        JPanel buttonPanel = new JPanel(new com.cardpricer.gui.WrapLayout(FlowLayout.RIGHT, 6, 0));
-
-        JButton selectAllBtn = AppTheme.secondaryButton("Select all");
-
-
-        selectAllBtn.addActionListener(e -> selectAllCards(true));
-
-        JButton deselectAllBtn = AppTheme.secondaryButton("Deselect all");
-
-
-        deselectAllBtn.addActionListener(e -> selectAllCards(false));
-
-        JButton removeSelectedBtn = AppTheme.dangerButton("Remove selected");
-        removeSelectedBtn.setToolTipText("Remove all highlighted or checked cards");
-
-
-        removeSelectedBtn.addActionListener(e -> removeSelectedCards());
-
-        buttonPanel.add(selectAllBtn);
-        buttonPanel.add(deselectAllBtn);
-        buttonPanel.add(removeSelectedBtn);
-
-        tableHeading.add(buttonPanel, BorderLayout.EAST);
-
-        return panel;
+        return tableView;
     }
 
     private JPanel createBottomPanel() {
@@ -1340,7 +984,7 @@ public class TradePanel extends JPanel {
 
         // Feature 7: high-value confirmation — pause and verify before adding
         if (roundedPrice.compareTo(VintageUtil.HIGH_VALUE_THRESHOLD) >= 0) {
-            if (imagePopup != null) imagePopup.hide();
+            tableView.hideCardImage();
             if (!com.cardpricer.gui.panel.trade.HighValueDialog.confirm(getParentWindow(), card, roundedPrice, finish, guardDialogs)) {
                 return false;
             }
@@ -1433,32 +1077,6 @@ public class TradePanel extends JPanel {
         cardTable.setRowSelectionInterval(viewRow, viewRow);
         cardTable.scrollRectToVisible(cardTable.getCellRect(viewRow, 0, true));
         return true;
-    }
-
-    /** Gives the Finish column a dropdown; the Rate column opens a dialog on double-click. */
-    private void installRateAndFinishEditors() {
-        JComboBox<String> finishCombo = new JComboBox<>(new String[]{"Normal", "Foil", "Etched", "Surge Foil"});
-        DefaultCellEditor finishEditor = new DefaultCellEditor(finishCombo) {
-            private int editingRow = -1;
-            @Override public Component getTableCellEditorComponent(JTable table, Object value, boolean selected, int row, int column) {
-                editingRow = table.convertRowIndexToModel(row);
-                return super.getTableCellEditorComponent(table, value, selected, row, column);
-            }
-            @Override public boolean stopCellEditing() {
-                if (editingRow < 0 || editingRow >= tableModel.getRowCount()) return super.stopCellEditing();
-                String code = switch ((String) finishCombo.getSelectedItem()) { case "Foil" -> "F"; case "Etched" -> "E"; case "Surge Foil" -> "S"; default -> ""; };
-                // Ask for a price first when the card has none in the new finish, as when adding it.
-                if (!code.equals(tableModel.finishAt(editingRow)) && !ensureFinishPrice(tableModel.items().get(editingRow), code)) {
-                    cancelCellEditing();
-                    return true;
-                }
-                boolean result = super.stopCellEditing();
-                if (result) SwingUtilities.invokeLater(() -> cardCodeField.requestFocusInWindow());
-                return result;
-            }
-        };
-        cardTable.getColumnModel().getColumn(8).setCellEditor(finishEditor);
-        cardTable.getColumnModel().getColumn(8).setPreferredWidth(90);
     }
 
     /** Returns false if the card has no price in {@code finish} and none was entered. */
@@ -1964,43 +1582,10 @@ public class TradePanel extends JPanel {
     }
 
     /**
-     * Opens a URL in the system's default browser
-     */
-    private void openInBrowser(String url) {
-        try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(new java.net.URI(url));
-            } else {
-                // Fallback for systems without Desktop support
-                String os = System.getProperty("os.name").toLowerCase();
-                if (os.contains("win")) {
-                    Runtime.getRuntime().exec("rundll32 url.dll,FileProtocolHandler " + url);
-                } else if (os.contains("mac")) {
-                    Runtime.getRuntime().exec("open " + url);
-                } else if (os.contains("nix") || os.contains("nux")) {
-                    Runtime.getRuntime().exec("xdg-open " + url);
-                }
-            }
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(getParentWindow(),
-                    "Could not open browser.\n\nURL: " + url + "\n\nPlease copy and paste this URL into your browser.",
-                    "Browser Error",
-                    JOptionPane.INFORMATION_MESSAGE);
-        }
-    }
-
-    /**
      * Gets the parent window for centering dialogs
      */
     private Window getParentWindow() {
         return SwingUtilities.getWindowAncestor(this);
-    }
-
-    private CardImagePopup getImagePopup() {
-        if (imagePopup == null) {
-            imagePopup = new CardImagePopup(SwingUtilities.getWindowAncestor(this));
-        }
-        return imagePopup;
     }
 
     // -------------------------------------------------------------------------
@@ -2062,23 +1647,10 @@ public class TradePanel extends JPanel {
         if(!finishCellEdit()) throw new IllegalStateException("Finish editing the current cell before closing.");
         performAutosave(); TradeSessionService.flush();
     }
-    public void disposeResources() { if (previewTimer!=null) previewTimer.stop(); autosaveTimer.stop(); syncTimer.stop(); draftGeneration++; entryPresenter.cancelAll(); previewGeneration++; if (imagePopup!=null) imagePopup.dispose(); }
+    public void disposeResources() { if (previewTimer!=null) previewTimer.stop(); autosaveTimer.stop(); syncTimer.stop(); draftGeneration++; entryPresenter.cancelAll(); previewGeneration++; tableView.dispose(); }
 
     public boolean hasUnsavedCards() {
         return editingRevision!=null || !receivedCards.isEmpty();
-    }
-
-    // -------------------------------------------------------------------------
-    // F7: Column width memory
-    // -------------------------------------------------------------------------
-
-    /** Restores only widths saved by manually resizing a column. */
-    private void restoreColumnWidths() {
-        Preferences prefs = Preferences.userNodeForPackage(PreferencesPanel.class);
-        for (int i = 0; i < cardTable.getColumnCount(); i++) {
-            int w = prefs.getInt(COLUMN_WIDTH_PREF + cardTable.getColumnModel().getColumn(i).getModelIndex(), -1);
-            if (w > 0) cardTable.getColumnModel().getColumn(i).setPreferredWidth(w);
-        }
     }
 
     // -------------------------------------------------------------------------
