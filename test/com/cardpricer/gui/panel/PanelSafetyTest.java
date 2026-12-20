@@ -1,5 +1,6 @@
 package com.cardpricer.gui.panel;
 
+import com.cardpricer.gui.panel.files.FileDownloads;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,12 +20,12 @@ class PanelSafetyTest {
         Path other = Files.writeString(temp.resolve("b.csv"), "b");
         Path out = Files.createDirectory(temp.resolve("out"));
         Path existing = Files.writeString(out.resolve("a.csv"), "old");
-        var downloads = List.of(new FileManagerPanel.Download(source, existing),
-                new FileManagerPanel.Download(other, out.resolve("b.csv")));
+        var downloads = List.of(new FileDownloads.Download(source, existing),
+                new FileDownloads.Download(other, out.resolve("b.csv")));
 
-        assertEquals(new FileManagerPanel.DownloadResult(1, 1, 0), FileManagerPanel.copyDownloads(downloads, false));
+        assertEquals(new FileDownloads.DownloadResult(1, 1, 0), FileDownloads.copyDownloads(downloads, false));
         assertEquals("old", Files.readString(existing));
-        assertEquals(new FileManagerPanel.DownloadResult(2, 0, 0), FileManagerPanel.copyDownloads(downloads, true));
+        assertEquals(new FileDownloads.DownloadResult(2, 0, 0), FileDownloads.copyDownloads(downloads, true));
         assertEquals("new", Files.readString(existing));
     }
 

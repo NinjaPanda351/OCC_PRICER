@@ -1,5 +1,6 @@
 package com.cardpricer.gui.panel;
 
+import com.cardpricer.gui.panel.files.FileDownloads;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,7 +38,7 @@ class BackgroundFileWorkTest {
         SwingUtilities.invokeAndWait(() -> {
             var panel = new FileManagerPanel();
             panel.background = (owner, title, operation, completed) -> jobs.add(new Job(operation, completed));
-            panel.downloadTo(List.of(new FileManagerPanel.Download(source, target)), out.toFile());
+            panel.downloadTo(List.of(new FileDownloads.Download(source, target)), out.toFile());
         });
         assertEquals(1, jobs.size());
         finishNext();
@@ -54,7 +55,7 @@ class BackgroundFileWorkTest {
             var panel = new PreferencesPanel();
             holder.set(panel);
             panel.background = (owner, title, operation, completed) -> jobs.add(new Job(operation, completed));
-            var model = (DefaultTableModel) get(panel, "bountyTableModel");
+            var model = (DefaultTableModel) get(bounties(panel), "bountyTableModel");
             rows.add(model);
             model.setRowCount(0);
             model.addRow(new String[]{"Black Lotus", "80", "60"});
@@ -66,12 +67,14 @@ class BackgroundFileWorkTest {
         finishNext();
         assertTrue(Files.readString(file.toPath()).contains("Black Lotus,80,60"));
         SwingUtilities.invokeAndWait(() -> assertEquals("Exported to bounties.csv",
-                ((JLabel) get(holder.get(), "bountiesStatusLabel")).getText()));
+                ((JLabel) get(bounties(holder.get()), "bountiesStatusLabel")).getText()));
 
         SwingUtilities.invokeAndWait(() -> holder.get().importBountyCsv(file));
         assertEquals(1, jobs.size(), "Parsing must wait for the background runner");
         assertEquals("Changed", rows.getFirst().getValueAt(0, 0));
     }
+
+    private static Object bounties(PreferencesPanel panel) { return get(get(panel, "buyRates"), "bounties"); }
 
     private static Object get(Object target, String name) {
         try { var field = target.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(target); }
