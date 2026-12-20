@@ -1,10 +1,8 @@
 package com.cardpricer.service;
 
-import javax.swing.*;
 import java.awt.*;
 import java.awt.print.*;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -26,7 +24,7 @@ public class ReceiptPrintService {
     /**
      * Opens the OS print dialog and prints {@code receiptContent} in monospace font.
      */
-    public static void printReceipt(Component parent, String receiptContent) {
+    public static void printReceipt(String receiptContent) throws PrinterException {
         PrinterJob job = PrinterJob.getPrinterJob();
         job.setJobName("Trade Receipt");
 
@@ -60,15 +58,7 @@ public class ReceiptPrintService {
             return Printable.PAGE_EXISTS;
         }, format);
 
-        if (job.printDialog()) {
-            try {
-                job.print();
-            } catch (PrinterException e) {
-                JOptionPane.showMessageDialog(parent,
-                        "Print failed: " + e.getMessage(),
-                        "Print Error", JOptionPane.ERROR_MESSAGE);
-            }
-        }
+        if (job.printDialog()) job.print();
     }
 
     // -------------------------------------------------------------------------
@@ -79,15 +69,8 @@ public class ReceiptPrintService {
      * Saves {@code receiptContent} as a minimal PDF at {@code outputPath}.
      * Uses only built-in Java — no external libraries required.
      */
-    public static void saveAsPdf(Component parent, String receiptContent, String outputPath) {
-        try { java.nio.file.Files.write(java.nio.file.Path.of(outputPath), createPdf(receiptContent)); }
-        catch (Exception e) {
-            JOptionPane.showMessageDialog(parent,"PDF save failed: "+e.getMessage(),"Save error",JOptionPane.ERROR_MESSAGE); return;
-        }
-        try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(new File(outputPath));
-            else JOptionPane.showMessageDialog(parent,"PDF saved: "+outputPath);
-        } catch (Exception e) { JOptionPane.showMessageDialog(parent,"PDF saved: "+outputPath+"\nCould not open the PDF viewer: "+e.getMessage()); }
+    public static void saveAsPdf(String receiptContent, String outputPath) throws IOException {
+        java.nio.file.Files.write(java.nio.file.Path.of(outputPath), createPdf(receiptContent));
     }
     public static byte[] createPdf(String receiptContent) throws IOException { return buildPdf(wrapLines(receiptContent)); }
 

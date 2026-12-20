@@ -7,7 +7,8 @@ import java.util.prefs.Preferences;
 
 /**
  * The price of a card in a given condition. Near mint is the card's market price. A worn condition uses TCGplayer's own
- * price for that condition when there are enough listings to trust it, never above a better condition; otherwise it
+ * price for that condition when there are enough listings to trust it, never above near mint or a better condition's
+ * real price (an estimate does not cap it); otherwise it
  * falls back to the condition percentages and says so, so the line can be checked.
  */
 public final class ConditionPricing {

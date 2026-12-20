@@ -1,9 +1,11 @@
 package com.cardpricer.gui.panel;
 
+import com.cardpricer.gui.HelpButton;
 import com.cardpricer.gui.ShortcutHelpDialog;
 import com.cardpricer.model.BountyCard;
 import com.cardpricer.util.AppTheme;
 import com.cardpricer.model.BuyRateRule;
+import com.cardpricer.service.AppSettings;
 import com.cardpricer.service.BuyRateService;
 import com.cardpricer.service.ScryfallCatalogService;
 import com.formdev.flatlaf.*;
@@ -73,7 +75,6 @@ public class PreferencesPanel extends JPanel {
 
     private static final Preferences prefs = Preferences.userNodeForPackage(PreferencesPanel.class);
     private static final String THEME_KEY              = "app.theme";
-    public static final  String SHARED_FOLDER_KEY      = "shared.trades.folder";
 
     /**
      * Registry mapping theme display names to their application actions.
@@ -205,7 +206,7 @@ public class PreferencesPanel extends JPanel {
         JPanel titlePanel = AppTheme.panelHeader("Preferences",
                 "Appearance, network & buy rates");
 
-        JButton helpBtn = AppTheme.helpButton();
+        JButton helpBtn = HelpButton.create();
         helpBtn.setToolTipText("How to use this screen");
         helpBtn.addActionListener(e ->
                 ShortcutHelpDialog.show(SwingUtilities.getWindowAncestor(this),
@@ -264,7 +265,7 @@ public class PreferencesPanel extends JPanel {
         section.add(new JLabel("Folder path:"), gbc);
 
         gbc.gridx = 1; gbc.weightx = 1.0;
-        sharedFolderField = new JTextField(prefs.get(SHARED_FOLDER_KEY, ""), 28);
+        sharedFolderField = new JTextField(AppSettings.sharedTradesFolder(), 28);
         sharedFolderField.setToolTipText("e.g. \\\\PC-NAME\\Trades");
         section.add(sharedFolderField, gbc);
 
@@ -341,7 +342,7 @@ public class PreferencesPanel extends JPanel {
 
     private void saveSharedFolder() {
         String path = sharedFolderField.getText().trim();
-        prefs.put(SHARED_FOLDER_KEY, path);
+        AppSettings.setSharedTradesFolder(path);
         requestRatesSync();
         JOptionPane.showMessageDialog(this,
                 "Shared folder saved:\n" + (path.isEmpty() ? "(none)" : path),
@@ -417,7 +418,7 @@ public class PreferencesPanel extends JPanel {
     }
 
     public static String getSharedTradesFolder() {
-        return prefs.get(SHARED_FOLDER_KEY, "");
+        return AppSettings.sharedTradesFolder();
     }
 
     // -------------------------------------------------------------------------

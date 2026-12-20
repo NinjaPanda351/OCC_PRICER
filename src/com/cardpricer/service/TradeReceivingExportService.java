@@ -25,7 +25,7 @@ public final class TradeReceivingExportService {
     private static final java.util.concurrent.atomic.AtomicBoolean FORCE_RETRY = new java.util.concurrent.atomic.AtomicBoolean();
     public static void syncMissingToSharedFolder(boolean force) {
         InventoryStatusSyncService.requestSync();
-        String shared=java.util.prefs.Preferences.userRoot().node("/com/cardpricer/gui/panel").get("shared.trades.folder", "");
+        String shared=AppSettings.sharedTradesFolder();
         if (shared.isBlank()) { sharedSyncStatus="saved locally"; return; }
         if (force) FORCE_RETRY.set(true);
         if (!SYNC_RUNNING.compareAndSet(false,true)) return;
