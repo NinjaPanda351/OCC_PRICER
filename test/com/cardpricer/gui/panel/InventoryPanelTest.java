@@ -24,8 +24,9 @@ class InventoryPanelTest {
                 var table = InventoryPanel.class.getDeclaredField("tableModel"); table.setAccessible(true);
                 var model = (DefaultTableModel)table.get(panel);
                 model.setValueAt(2,0,5); model.setValueAt(3,1,5); model.setValueAt(4,2,9);
-                var export = InventoryPanel.class.getDeclaredMethod("exportToChangeQtyFormat",String.class); export.setAccessible(true);
-                Path file = Path.of((String)export.invoke(panel,"test"));
+                var export = panel.changeQtyExport("test");
+                Path file = export.file();
+                com.cardpricer.util.AtomicFiles.write(file,export.content());
                 try (var parser = CSVFormat.RFC4180.parse(Files.newBufferedReader(file))) {
                     var rows = parser.getRecords();
                     assertEquals(List.of("WAR 13F","WAR 13jF","40K 129S"),rows.stream().map(row -> row.get(0)).toList());
