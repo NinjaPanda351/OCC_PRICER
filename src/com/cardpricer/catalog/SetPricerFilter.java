@@ -14,10 +14,19 @@ final class SetPricerFilter {
     private static final Set<String> LIST_HIDDEN_CODES = Set.of(
             "lea", "leb", "2ed", "arn", "atq", "leg", "drk", "30a", "ptc",
             "ounk", "unk", "ulst", "punk", "ptg", "hho", "cmb1", "cmb2");
+    /** Never offered in the set pricer, even when the POS knows the code. Their cards can still be looked up by code. */
+    private static final Set<String> NOT_PRICED_CODES = Set.of(
+            "fbb", "4bb", "sum", "bchr", "ren", "rin", "dkm", "cp1", "cp2", "cp3",
+            "w16", "w17", "q06", "q07", "itp");
     private static final Set<String> EXCLUDED_LAYOUTS = Set.of(
             "token", "double_faced_token", "emblem", "art_series", "vanguard", "planar", "scheme");
 
     private SetPricerFilter() {}
+
+    /** @return {@code true} for a set the set pricer never lists; takes a POS or Scryfall code in any case */
+    static boolean notPriced(String code) {
+        return NOT_PRICED_CODES.contains(code.toLowerCase(Locale.ROOT));
+    }
 
     private static boolean excludedProduct(String code, String name, String type) {
         String normalized = name.toLowerCase(Locale.ROOT);
@@ -45,6 +54,7 @@ final class SetPricerFilter {
     static boolean includeSet(JSONObject set) {
         String code = set.getString("code").toLowerCase(Locale.ROOT);
         String name = set.getString("name").toLowerCase(Locale.ROOT);
+        if (notPriced(code)) return false;
         boolean hidden = !com.cardpricer.util.SetList.hasCustomCode(code) && !code.equals("unf")
                 && !com.cardpricer.util.SetList.isValidSetCode(com.cardpricer.util.SetList.fromScryfallCode(code))
                 && (LIST_HIDDEN_CODES.contains(code) || LIST_HIDDEN_TYPES.contains(set.optString("set_type").toLowerCase(Locale.ROOT))
