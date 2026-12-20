@@ -392,7 +392,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             if (cardTable.isEditing() && !cardTable.getCellEditor().stopCellEditing()) return;
             if (JOptionPane.showConfirmDialog(this,"Snapshot export includes zero quantities for untouched rows. Continue?",
                     "Inventory snapshot",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
-            String filename = exportToChangeQtyFormat(loadedSet);
+            ChangeQtyExport export = changeQtyExport(loadedSet);
 
             int totalCards = 0;
             for (int i = 0; i < tableModel.getRowCount(); i++) {
@@ -402,6 +402,18 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
                 totalCards += getQuantity(i, 9);
             }
 
+            writeExport(export, totalCards);
+        } catch (Exception e) {
+            showExportFailure(e);
+        }
+    }
+
+    /** Writes the captured export off the EDT; the data folder can be on a slow or redirected drive. */
+    private void writeExport(ChangeQtyExport export, int totalCards) {
+        com.cardpricer.gui.BackgroundOperation.compute(com.cardpricer.gui.BackgroundOperation::run, this, "Exporting inventory", () -> {
+            com.cardpricer.util.AtomicFiles.write(export.file(), export.content());
+            return export.file().toString();
+        }, filename -> {
             JOptionPane.showMessageDialog(this,
                     String.format("Inventory export complete!\n\n" +
                                     "File: %s\n" +
@@ -412,16 +424,20 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
                     JOptionPane.INFORMATION_MESSAGE);
 
             statusLabel.setText("Export completed successfully");
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this,
-                    "Export failed: " + e.getMessage(),
-                    "Export Error",
-                    JOptionPane.ERROR_MESSAGE);
-            LOG.log(System.Logger.Level.ERROR, "Inventory export failed", e);
-        }
+        }, this::showExportFailure);
     }
 
-    private String exportToChangeQtyFormat(String setCode) throws IOException {
+    private void showExportFailure(Exception e) {
+        JOptionPane.showMessageDialog(this,
+                "Export failed: " + e.getMessage(),
+                "Export Error",
+                JOptionPane.ERROR_MESSAGE);
+        LOG.log(System.Logger.Level.ERROR, "Inventory export failed", e);
+    }
+
+    record ChangeQtyExport(java.nio.file.Path file, String content) {}
+
+    ChangeQtyExport changeQtyExport(String setCode) throws IOException {
         // Change Qty sets the quantity for a code, so printings that alias onto one code need one summed row.
         record Row(Card card, int quantity) {}
         java.util.Map<String,Row> rows=new java.util.LinkedHashMap<>();
@@ -446,8 +462,7 @@ public class InventoryPanel extends JPanel implements ManagedPanel {
             com.cardpricer.service.CsvRows.write(content,entry.getKey(),entry.getValue().card().getName(),
                     entry.getValue().card().getArtist(),"",entry.getValue().quantity());
         java.nio.file.Path file=java.nio.file.Path.of(DATA_DIRECTORY).resolve("inventory_"+setCode+"_"+java.util.UUID.randomUUID()+".csv");
-        com.cardpricer.util.AtomicFiles.write(file,content.toString());
-        return file.toString();
+        return new ChangeQtyExport(file,content.toString());
     }
 
     /**

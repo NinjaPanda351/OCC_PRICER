@@ -93,6 +93,8 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
     private JButton histPrintBtn, histPdfBtn, historyLoadMore;
     private JButton deleteTradeButton;
     private boolean deletionPending;
+    private boolean openPending;
+    com.cardpricer.gui.BackgroundOperation.Runner background=com.cardpricer.gui.BackgroundOperation::run;
     private long fileListGeneration,sharedFileListGeneration;
     private boolean inventorySavePending;
     private JLabel inventorySyncLabel;
@@ -362,13 +364,31 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
             return;
         }
         String filePath = (String) sharedTableModel.getValueAt(sharedTable.convertRowIndexToModel(row), 4);
-        try {
+        openInBackground("Failed to open file: ", () -> {
             if (Desktop.isDesktopSupported()) {
                 Desktop.getDesktop().open(new File(filePath));
             }
-        } catch (IOException e) {
-            JOptionPane.showMessageDialog(this, "Failed to open file: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-        }
+            return () -> {};
+        });
+    }
+
+    /**
+     * Runs a file-opening action off the EDT: a network path can block for a long time when its host is unreachable.
+     * The action returns what to show on the EDT afterwards. Further opens are ignored until it finishes.
+     */
+    private void openInBackground(String failurePrefix, com.cardpricer.gui.BackgroundOperation.IoTask<Runnable> action) {
+        if (openPending) return;
+        openPending=true;
+        boolean started=com.cardpricer.gui.BackgroundOperation.start(this, action,
+                followUp -> { openPending=false; followUp.run(); },
+                failure -> {
+                    openPending=false;
+                    if (failure instanceof IOException)
+                        JOptionPane.showMessageDialog(this, failurePrefix + failure.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+                    // Other messages can carry file paths, and trade file names can hold customer names.
+                    else LOG.log(System.Logger.Level.WARNING, "Could not open a file: " + failure.getClass().getName());
+                });
+        if (!started) openPending=false;
     }
 
     private void copySharedToLocal() {
@@ -1164,37 +1184,44 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
     }
 
     private void saveReceiptPdf(String content, String outputPath) {
+        com.cardpricer.gui.BackgroundOperation.compute(background, this, "Saving PDF", () -> writeAndOpenPdf(content, outputPath),
+                Runnable::run, failure -> {});
+    }
+
+    /** Runs off the EDT and returns what to show on it afterwards. */
+    private Runnable writeAndOpenPdf(String content, String outputPath) {
         try { ReceiptPrintService.saveAsPdf(content, outputPath); }
         catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "PDF save failed: " + e.getMessage(), "Save error", JOptionPane.ERROR_MESSAGE); return;
+            return () -> JOptionPane.showMessageDialog(this, "PDF save failed: " + e.getMessage(), "Save error", JOptionPane.ERROR_MESSAGE);
         }
         try {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(new File(outputPath));
-            else JOptionPane.showMessageDialog(this, "PDF saved: " + outputPath);
-        } catch (Exception e) { JOptionPane.showMessageDialog(this, "PDF saved: " + outputPath + "\nCould not open the PDF viewer: " + e.getMessage()); }
+            else return () -> JOptionPane.showMessageDialog(this, "PDF saved: " + outputPath);
+        } catch (Exception e) {
+            return () -> JOptionPane.showMessageDialog(this, "PDF saved: " + outputPath + "\nCould not open the PDF viewer: " + e.getMessage());
+        }
+        return () -> {};
     }
 
     private void historyOpenReceipt() {
         TradeRecord r = selectedRecord();
         if (r == null) return;
-        try {
+        String cached = cachedReceipt(r);
+        openInBackground("Could not open receipt: ", () -> {
             java.nio.file.Path file = java.nio.file.Path.of(r.filename);
             if (!java.nio.file.Files.isRegularFile(file)) {
                 // Older revisions and offline shared receipts live only in the history index.
-                String content = cachedReceipt(r);
-                if (content == null) { historyStatusLabel.setText("The receipt is still loading"); return; }
+                if (cached == null) return () -> historyStatusLabel.setText("The receipt is still loading");
                 file = java.nio.file.Files.createTempFile("receipt-", ".txt");
-                java.nio.file.Files.writeString(file, content);
+                java.nio.file.Files.writeString(file, cached);
                 file.toFile().deleteOnExit();
             }
-            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                historyStatusLabel.setText("This computer cannot open files from the app: " + file);
-                return;
-            }
-            Desktop.getDesktop().open(file.toFile());
-        } catch (IOException e) {
-            JOptionPane.showMessageDialog(this, "Could not open receipt: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-        }
+            java.nio.file.Path target = file;
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN))
+                return () -> historyStatusLabel.setText("This computer cannot open files from the app: " + target);
+            Desktop.getDesktop().open(target.toFile());
+            return () -> {};
+        });
     }
 
     // ── Find inside the selected receipt ─────────────────────────────────────
@@ -1287,13 +1314,12 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
             return;
         }
         File dir = new File(r.filename).getParentFile();
-        try {
+        openInBackground("Could not open folder: ", () -> {
             if (Desktop.isDesktopSupported()) {
                 Desktop.getDesktop().open(dir);
             }
-        } catch (IOException e) {
-            JOptionPane.showMessageDialog(this, "Could not open folder: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-        }
+            return () -> {};
+        });
     }
 
     private void downloadSelected() {
@@ -1324,9 +1350,18 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
             downloads.add(new Download(Path.of((String) tableModel.getValueAt(modelRow, 4)),
                     destinationDir.toPath().resolve((String) tableModel.getValueAt(modelRow, 0))));
         }
+        downloadTo(downloads, destinationDir);
+    }
 
+    /** Checks for existing targets and copies off the EDT, asking about existing files in between. */
+    void downloadTo(List<Download> downloads, File destinationDir) {
+        com.cardpricer.gui.BackgroundOperation.compute(background, this, "Checking download location",
+                () -> downloads.stream().filter(d -> Files.exists(d.target())).count(),
+                existing -> confirmAndCopy(downloads, destinationDir, existing), failure -> {});
+    }
+
+    private void confirmAndCopy(List<Download> downloads, File destinationDir, long existing) {
         boolean overwrite = false;
-        long existing = downloads.stream().filter(d -> Files.exists(d.target())).count();
         if (existing > 0) {
             String[] options = {"Overwrite", "Skip existing", "Cancel"};
             int choice = JOptionPane.showOptionDialog(this,
@@ -1336,7 +1371,12 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
             if (choice != 0 && choice != 1) return;
             overwrite = choice == 0;
         }
-        DownloadResult copied = copyDownloads(downloads, overwrite);
+        boolean replace = overwrite;
+        com.cardpricer.gui.BackgroundOperation.compute(background, this, "Downloading files",
+                () -> copyDownloads(downloads, replace), copied -> reportDownload(copied, destinationDir), failure -> {});
+    }
+
+    private void reportDownload(DownloadResult copied, File destinationDir) {
         int successCount = copied.copied();
 
         String message = String.format(java.util.Locale.ROOT, "Download complete!\n\n" +
@@ -1378,8 +1418,8 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
         return new DownloadResult(copied, skipped, failed);
     }
 
-    /** A running deletion must finish and report on this panel before it can be discarded. */
-    @Override public boolean isSafeToUnload() { return !deletionPending; }
+    /** A running deletion or file open must finish and report on this panel before it can be discarded. */
+    @Override public boolean isSafeToUnload() { return !deletionPending && !openPending; }
 
     private void openSelectedFolder() {
         int selectedRow = fileTable.getSelectedRow();
@@ -1396,7 +1436,7 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
         File file = new File(filePath);
         File parentDir = file.getParentFile();
 
-        try {
+        openInBackground("Failed to open folder: ", () -> {
             if (Desktop.isDesktopSupported()) {
                 Desktop.getDesktop().open(parentDir);
             } else {
@@ -1410,13 +1450,8 @@ public class FileManagerPanel extends JPanel implements ManagedPanel {
                     Runtime.getRuntime().exec("xdg-open " + parentDir.getAbsolutePath());
                 }
             }
-            statusLabel.setText("Opened folder: " + parentDir.getName());
-        } catch (IOException e) {
-            JOptionPane.showMessageDialog(this,
-                    "Failed to open folder: " + e.getMessage(),
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE);
-        }
+            return () -> statusLabel.setText("Opened folder: " + parentDir.getName());
+        });
     }
 
     private static TradeDeletionService deletionService(String shared) throws Exception {

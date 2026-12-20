@@ -129,6 +129,7 @@ public class PreferencesPanel extends JPanel {
     private JComboBox<String> themeCombo;
     private JButton applyButton;
     private JTextField sharedFolderField;
+    com.cardpricer.gui.BackgroundOperation.Runner background=com.cardpricer.gui.BackgroundOperation::run;
 
     // Card Catalog tab state
     private JLabel     catalogStatusLabel;
@@ -272,7 +273,7 @@ public class PreferencesPanel extends JPanel {
         gbc.gridx = 2; gbc.weightx = 0;
         JButton browseBtn = new JButton("Browse...");
 
-        browseBtn.addActionListener(e -> browseForSharedFolder());
+        browseBtn.addActionListener(e -> browseForSharedFolder(browseBtn));
         section.add(browseBtn, gbc);
 
         // Row 1: help text
@@ -326,15 +327,25 @@ public class PreferencesPanel extends JPanel {
         return panel;
     }
 
-    private void browseForSharedFolder() {
+    private void browseForSharedFolder(JButton browseButton) {
+        String current = sharedFolderField.getText().trim();
+        if (current.isEmpty()) { chooseSharedFolder(null); return; }
+        File dir = new File(current);
+        browseButton.setEnabled(false);
+        // File.exists() on an unreachable UNC path can block for 30+ seconds.
+        java.util.function.Consumer<Boolean> open = exists -> {
+            browseButton.setEnabled(true);
+            if (isShowing()) chooseSharedFolder(exists ? dir : null);
+        };
+        if (!com.cardpricer.gui.BackgroundOperation.start(this, dir::exists, open, failure -> open.accept(false)))
+            browseButton.setEnabled(true);
+    }
+
+    private void chooseSharedFolder(File start) {
         JFileChooser chooser = new JFileChooser();
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         chooser.setDialogTitle("Select Shared Trades Folder");
-        String current = sharedFolderField.getText().trim();
-        if (!current.isEmpty()) {
-            File dir = new File(current);
-            if (dir.exists()) chooser.setCurrentDirectory(dir);
-        }
+        if (start != null) chooser.setCurrentDirectory(start);
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             sharedFolderField.setText(chooser.getSelectedFile().getAbsolutePath());
         }
@@ -760,17 +771,19 @@ public class PreferencesPanel extends JPanel {
         chooser.setFileFilter(new FileNameExtensionFilter("CSV / Text files (*.csv, *.txt)", "csv", "txt"));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
-        File file = chooser.getSelectedFile();
-        List<BountyCard> parsed;
-        try {
-            parsed = buyRateService.parseBountyCsv(file);
-        } catch (IOException ex) {
-            JOptionPane.showMessageDialog(this,
-                    "Failed to parse CSV:\n" + ex.getMessage(),
-                    "Import Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
+        importBountyCsv(chooser.getSelectedFile());
+    }
 
+    /** Parses off the EDT, then asks how to import the rows. */
+    void importBountyCsv(File file) {
+        com.cardpricer.gui.BackgroundOperation.compute(background, this, "Reading bounty CSV",
+                () -> buyRateService.parseBountyCsv(file), this::importBounties,
+                ex -> JOptionPane.showMessageDialog(this,
+                        "Failed to parse CSV:\n" + ex.getMessage(),
+                        "Import Error", JOptionPane.ERROR_MESSAGE));
+    }
+
+    private void importBounties(List<BountyCard> parsed) {
         if (parsed.isEmpty()) {
             JOptionPane.showMessageDialog(this, "No valid bounty rows found in the file.",
                     "Import", JOptionPane.INFORMATION_MESSAGE);
@@ -882,7 +895,11 @@ public class PreferencesPanel extends JPanel {
         if (!file.getName().toLowerCase().endsWith(".csv")) {
             file = new File(file.getAbsolutePath() + ".csv");
         }
+        exportBountiesCsv(file);
+    }
 
+    /** Captures the table on the EDT, then writes the file off it. */
+    void exportBountiesCsv(File file) {
         try {
             List<BountyCard> bounties = new ArrayList<>();
             for (int i = 0; i < bountyTableModel.getRowCount(); i++) {
@@ -895,13 +912,20 @@ public class PreferencesPanel extends JPanel {
                     throw new IOException("Invalid bounty in row " + (i + 1) + ": " + ex.getMessage(), ex);
                 }
             }
-            buyRateService.exportBountyCsv(file, bounties);
-            bountiesStatusLabel.setText("Exported to " + file.getName());
-            bountiesStatusLabel.setForeground(new Color(0, 150, 0));
+            com.cardpricer.gui.BackgroundOperation.compute(background, this, "Exporting bounties",
+                    () -> { buyRateService.exportBountyCsv(file, bounties); return file.getName(); },
+                    name -> {
+                        bountiesStatusLabel.setText("Exported to " + name);
+                        bountiesStatusLabel.setForeground(new Color(0, 150, 0));
+                    }, this::showExportFailure);
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(this, "Export failed: " + ex.getMessage(),
-                    "Export Error", JOptionPane.ERROR_MESSAGE);
+            showExportFailure(ex);
         }
+    }
+
+    private void showExportFailure(IOException ex) {
+        JOptionPane.showMessageDialog(this, "Export failed: " + ex.getMessage(),
+                "Export Error", JOptionPane.ERROR_MESSAGE);
     }
 
     // -------------------------------------------------------------------------
