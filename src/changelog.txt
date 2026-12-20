@@ -1,3 +1,8 @@
+v5.0.31
+- Picking a card from name search and then quickly typing an earlier code no longer adds the searched card.
+- Cancelling a price box, or entering $0, puts the code you typed back.
+- A card that is not found and priced by hand now keeps the foil, etched or surge finish you typed.
+
 v5.0.30
 - Saving a trade with many flagged prices: the list now scrolls, so "Save anyway" and "Review" stay on screen.
 - Worn cards (LP, MP, HP, DMG) priced from TCGplayer no longer get the rare or uncommon minimum. They only keep the 10-cent minimum.
