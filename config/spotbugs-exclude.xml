@@ -35,9 +35,6 @@
   <Match><Class name="com.cardpricer.gui.panel.TradePanel"/><Bug pattern="UC_USELESS_OBJECT"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.TradePanel"/><Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.TradePanel$17"/><Bug pattern="EI_EXPOSE_REP"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.TradePanel$26"/><Bug pattern="DE_MIGHT_IGNORE"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.TradePanel$26"/><Bug pattern="REC_CATCH_EXCEPTION"/></Match>
-  <Match><Class name="com.cardpricer.gui.panel.TradePanel$30"/><Bug pattern="DE_MIGHT_IGNORE"/></Match>
   <Match><Class name="com.cardpricer.gui.panel.trade.TradeCustomerPresenter"/><Bug pattern="EI_EXPOSE_REP2"/></Match>
   <Match><Class name="com.cardpricer.model.Card"/><Bug pattern="EI_EXPOSE_REP"/></Match>
   <Match><Class name="com.cardpricer.model.CardEntry"/><Bug pattern="CT_CONSTRUCTOR_THROW"/></Match>
