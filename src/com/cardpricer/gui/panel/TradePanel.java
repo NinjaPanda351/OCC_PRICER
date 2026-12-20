@@ -1358,17 +1358,12 @@ public class TradePanel extends JPanel {
         refreshSummary();
         var flags = scanFlagged();
         if (flags.isEmpty()) return true;
-        var text = new StringBuilder("<html><div style='width:420px'><b>These cards have prices worth a second look:</b><ul>");
-        for (var f : flags) text.append("<li>").append(escapeHtml(f.cardName())).append(": ").append(escapeHtml(f.reason())).append("</li>");
-        text.append("</ul></div></html>");
-        int choice = JOptionPane.showOptionDialog(getParentWindow(), new JLabel(text.toString()), "Flagged prices",
+        int choice = JOptionPane.showOptionDialog(getParentWindow(), com.cardpricer.gui.panel.trade.FlaggedPricesMessage.create(flags), "Flagged prices",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, new Object[]{"Save anyway", "Review"}, "Review");
         if (choice == 0) return true;
         selectModelRow(flags.get(0).row());
         return false;
     }
-
-    private static String escapeHtml(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
 
     // -------------------------------------------------------------------------
     // Actions
