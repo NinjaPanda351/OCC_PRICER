@@ -26,9 +26,13 @@ public final class TradeDeletionService {
 
     /** Serialize shared file publication with deletion, including between separate workstations. */
     static <T> T withSharedLock(Path shared,Operation<T> operation) throws Exception {
+        return withSharedLock(shared,java.time.Duration.ZERO,operation);
+    }
+    /** As above, but waits up to {@code wait} for the holder. Only for background threads. */
+    static <T> T withSharedLock(Path shared,java.time.Duration wait,Operation<T> operation) throws Exception {
         if(!Files.isDirectory(shared)) throw new IOException("Shared trades folder unavailable");
         Path directory=shared.resolve(DIRECTORY);Files.createDirectories(directory);
-        try(var lock=SharedFileLock.tryAcquire(directory.resolve("files.lock"))) {
+        try(var lock=SharedFileLock.acquire(directory.resolve("files.lock"),wait)) {
             if(lock==null) throw new IOException("Shared trade files are busy; retry shortly");
             return operation.run();
         }
