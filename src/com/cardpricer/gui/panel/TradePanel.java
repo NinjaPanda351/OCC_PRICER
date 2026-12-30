@@ -1333,6 +1333,7 @@ public class TradePanel extends JPanel {
                 if(!id.equals(draftId) || generation!=draftChangeGeneration) return;
                 draftSaveStatus.setText(failure==null ? "Draft saved locally" : "Draft not saved — retry using Save for later");
                 draftSaveStatus.setToolTipText(failure==null ? null : failure.getMessage());
+                if(failure!=null && id.equals(draftId) && autosaveTimer!=null) autosaveTimer.restart();
             }));
         } catch(RuntimeException failure) {
             draftSaveStatus.setText("Draft not saved");draftSaveStatus.setToolTipText(failure.getMessage());

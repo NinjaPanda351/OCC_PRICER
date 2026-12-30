@@ -26,18 +26,24 @@ final class DraftSaveQueue {
         }
     }
     private void drain() {
-        while(true) {
-            UUID id; Save save;
-            synchronized(this) {
-                if(pending.isEmpty()) { running=false; notifyAll(); return; }
-                id=pending.keySet().iterator().next(); save=pending.remove(id);
+        try {
+            while(true) {
+                UUID id; Save save;
+                synchronized(this) {
+                    if(pending.isEmpty()) { running=false; notifyAll(); return; }
+                    id=pending.keySet().iterator().next(); save=pending.remove(id);
+                }
+                RuntimeException failure=null;
+                try { save.write().run(); }
+                catch(RuntimeException error) { failure=error; }
+                catch(Throwable error) { failure=new RuntimeException("Draft save failed unexpectedly",error); }
+                synchronized(this) {
+                    if(failure==null) failures.remove(id); else failures.put(id,failure);
+                }
+                try { save.completed().accept(failure); } catch(RuntimeException ignored) { /* UI delivery cannot stop persistence. */ }
             }
-            RuntimeException failure=null;
-            try { save.write().run(); } catch(RuntimeException error) { failure=error; }
-            synchronized(this) {
-                if(failure==null) failures.remove(id); else failures.put(id,failure);
-            }
-            try { save.completed().accept(failure); } catch(RuntimeException ignored) { /* UI delivery cannot stop persistence. */ }
+        } finally {
+            synchronized(this) { running=false; notifyAll(); }
         }
     }
     synchronized void flush(Duration timeout) {
